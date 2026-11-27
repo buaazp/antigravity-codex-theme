@@ -5,16 +5,16 @@
   "fullMetricsNodeVersion": "22.13.0",
   "files": {
     "daemon.mjs": {
-      "sha256": "b207c16c4a57764cc28349b15897264750b214637ac998019ccf2f49efdf9fb1",
-      "bytes": 6495
+      "sha256": "f80a81bf1dcff598df63aed4fafb29c6730a773b3b08ceff08b060ef412b1b5c",
+      "bytes": 7110
     },
     "daemon/activity-previews.mjs": {
       "sha256": "f05aed969209418b42c72b8e8ddebb9006b4376f3e358192df613719a1285e30",
       "bytes": 10497
     },
     "daemon/cdp-bridge.mjs": {
-      "sha256": "baa540ac5605dc80a0c09928b18ef02fbc51eae27e276b043c9caff7f9aabac7",
-      "bytes": 78243
+      "sha256": "761d8936efa75e6f976f64d1340305e63113b58c64a3952922c7237848261303",
+      "bytes": 81542
     },
     "daemon/cdp-relaunch.mjs": {
       "sha256": "b1b1b4947bc0a4a9b88ecb0712e9f7a1fdc6ad546da994a571f1dfcf3be6d638",
@@ -25,28 +25,32 @@
       "bytes": 2218
     },
     "daemon/paths.mjs": {
-      "sha256": "52398f2137e6477daf93e5e54fc2ab68529f335cc29fce010e9f391e7c35df5f",
-      "bytes": 29017
+      "sha256": "70c53e72c8c8330323ffd0f80a858bb92e343b93ddc7d56c51a92bb562975063",
+      "bytes": 30539
+    },
+    "daemon/pricing.mjs": {
+      "sha256": "a2ec28169c717139e1ede7857f37bee3f0e4155860a274e4e0a33bd0616f20f2",
+      "bytes": 18249
     },
     "daemon/prompt-suggest.mjs": {
       "sha256": "7bfceff33a354c0cb52652224a3abc030ff60c5b6304f49703cef3fad3b58f57",
       "bytes": 72306
     },
     "daemon/protobuf.mjs": {
-      "sha256": "b8424744ae867c6265c649d731572e9334e8d053840f0c99a94167a29019baa1",
-      "bytes": 7683
+      "sha256": "825fc99a8d24751da54197a8e95d80ae5c1e52688a0762d2ab46af08b6c35633",
+      "bytes": 7745
     },
     "daemon/sqlite-metrics.mjs": {
-      "sha256": "c4a717aefe9198444574adcc82ebfdb43b41f2034ab3f6b11be7519d427cb74b",
-      "bytes": 21970
+      "sha256": "a3588ac849953924a3005144d7478afa37f5c102dfb57dbc374214413d86ad0a",
+      "bytes": 27249
     },
     "daemon/ssh-remote.mjs": {
       "sha256": "838e88eda2c96386a5a492f2633cd73435465ae025d63372e5c9dbced615f029",
       "bytes": 39028
     },
     "daemon/telemetry-renderer.mjs": {
-      "sha256": "c2f7b9d30363497fa64697e1a206bf0fdd86752bd02af1140a742d87118514c7",
-      "bytes": 22231
+      "sha256": "8df0ffe7ff9bab908a67e95c0e444e3f4624f751397a2cdc5c78d3c8bd8cb40b",
+      "bytes": 32559
     },
     "daemon/updater.mjs": {
       "sha256": "6ea235be555fddfb2c5c81e8da4642c8a7baf05bccb1d935a4634827a23a2fbe",
@@ -69,8 +73,8 @@
       "bytes": 13514
     },
     "installer/features.mjs": {
-      "sha256": "8e419cbb9e73f9398925862b87e33340f8ac0a346da0f209582552651003b5aa",
-      "bytes": 7836
+      "sha256": "2c8338897fd6221f90de879070c1b01ed65f9f704db0bab63c89e2a782fe3896",
+      "bytes": 7898
     },
     "installer/manifest.mjs": {
       "sha256": "4001613efc367581f47aa39e7080f39466810a38aff58c373eb654e54da5a651",
@@ -101,8 +105,8 @@
       "bytes": 13141
     },
     "runtime/50-telemetry-ui.js": {
-      "sha256": "893613d1843e7559c58487688adac1d3f7b9e91754b5ca3e56c8cd672f55b3a4",
-      "bytes": 73571
+      "sha256": "6fedc3e5b982f4302e977a765be69f1620e92081ebb8d837957c0d8f8e44ebf5",
+      "bytes": 75736
     },
     "runtime/55-quota-ui.js": {
       "sha256": "36484a526ed95266286f73eee7aaca3d3371af3ee51787d29155edeb1a31dcdf",
@@ -125,8 +129,8 @@
       "bytes": 77661
     },
     "runtime/75-settings-ui.js": {
-      "sha256": "4bf0c7faa72d48db89a71e35e1fc668f528269f00115867ebcfbad41cb8d2f0a",
-      "bytes": 148686
+      "sha256": "1e4a5d163f462ba2e59d9786d36b92a0912188e2800c3642be975267801c9055",
+      "bytes": 160549
     },
     "runtime/90-tail.js": {
       "sha256": "9b950518cf50d9361b1641bdb6195fb78114931f4a82bf262122babda458a13c",
@@ -149,8 +153,8 @@
       "bytes": 7466
     },
     "styles/30-telemetry.css": {
-      "sha256": "eb80ea419fd647e442e21ea68a2faeb311191d7f83895b4e579952d2ef3ba39b",
-      "bytes": 29439
+      "sha256": "6a2a356fb6ace42e9a7c250e47bd30adcabb82252e02efef0cb11a8cdfcb785a",
+      "bytes": 36819
     },
     "styles/35-quota.css": {
       "sha256": "0e5f0917e01c5ea3d51248c7ead11e2db2352d5870f10ec7587fa14416d745e4",
@@ -169,8 +173,8 @@
       "bytes": 31745
     },
     "styles/45-settings-ui.css": {
-      "sha256": "a2b8f4d549e5b5a1ad57483f36adf3f5bc03936618f7858cde6c47e18730f4f4",
-      "bytes": 33429
+      "sha256": "20340a94fde117e99b38333c9515625266f4dbade26ef313c4c96bfec94f215a",
+      "bytes": 33912
     }
   }
 }

@@ -391,6 +391,7 @@ export function trimDaemonLogsIfNeeded(runOnce = false) {
 export function createCdpManager({
   bundleCtrl,
   metricsReader,
+  pricingService = null,
   promptSuggester = null,
   activityPreviewReader = null,
   cdpRelaunchCtrl: customRelaunchCtrl = null,
@@ -896,7 +897,8 @@ export function createCdpManager({
             rawSig = rawSig || 'empty';
             const isRemote = Boolean(remoteSource?.sig && typeof remoteSource.openDb === 'function');
             const lsSig = prev.pendingActive && !isRemote ? getLsLogSig(endpoint.lsLogFile) : '';
-            const sessionKey = `${cid}@${rawSig}|lim:${activeConfig.manualContextLimit || 0}:${activeConfig.fallbackContextLimit || 256000}|ly:${activeConfig.telemetryLayout}:${activeConfig.telemetryCacheMode}${lsSig ? `|ls:${lsSig}` : ''}`;
+            const pricingVer = pricingService && typeof pricingService.getVersion === 'function' ? pricingService.getVersion() : 0;
+            const sessionKey = `${cid}@${rawSig}|lim:${activeConfig.manualContextLimit || 0}:${activeConfig.fallbackContextLimit || 256000}|ly:${activeConfig.telemetryLayout}:${activeConfig.telemetryCacheMode}|pr:${pricingVer}:${activeConfig.pricingCurrency || 'USD'}:${activeConfig.pricingExchangeRate || 7.2}${lsSig ? `|ls:${lsSig}` : ''}`;
             if (!force && sessionKey === prev.hash) continue;
 
             const payload = metricsReader.parseConversationMetrics(
@@ -1018,7 +1020,8 @@ export function createCdpManager({
               send('Runtime.addBinding', { name: '__agUpdateSettings' }),
               send('Runtime.addBinding', { name: '__agOpenExternalUrl' }),
               send('Runtime.addBinding', { name: '__agCheckPluginUpdate' }),
-              send('Runtime.addBinding', { name: '__agApplyPluginUpdate' })
+              send('Runtime.addBinding', { name: '__agApplyPluginUpdate' }),
+              send('Runtime.addBinding', { name: '__agRefreshOpenRouterPrices' })
             ]);
           }
           await updateNewDocScript();
@@ -1331,6 +1334,42 @@ export function createCdpManager({
               })();
               return;
             }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agRefreshOpenRouterPrices') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                req = msg.params.payload ? JSON.parse(String(msg.params.payload)) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              void (async () => {
+                let out;
+                if (!pricingService || typeof pricingService.refresh !== 'function') {
+                  out = { ok: false, error: 'Pricing service unavailable', pricingStatus: null };
+                } else {
+                  const res = await pricingService.refresh({ force: true });
+                  if (res && res.ok) {
+                    await refreshAllMetrics();
+                  }
+                  out = {
+                    ok: Boolean(res?.ok),
+                    error: res?.error || '',
+                    pricingStatus: res?.status || pricingService.getStatus()
+                  };
+                }
+                if (ws.readyState === WebSocket.OPEN) {
+                  const payloadJson = JSON.stringify(out)
+                    .replace(/\u2028/g, '\\u2028')
+                    .replace(/\u2029/g, '\\u2029');
+                  try {
+                    await send('Runtime.evaluate', {
+                      expression: `if (typeof window.__ag_on_settings_state === 'function') { window.__ag_on_settings_state(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                      returnByValue: false
+                    });
+                  } catch {}
+                }
+              })();
+              return;
+            }
             if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agGetSettingsState') {
               if (isSwarmIframe || !hostConfirmed) return;
               let req = {};
@@ -1415,6 +1454,9 @@ export function createCdpManager({
                     enabled: activeConfig.enabled,
                     telemetryLayout: activeConfig.telemetryLayout,
                     telemetryCacheMode: activeConfig.telemetryCacheMode,
+                    pricingCurrency: activeConfig.pricingCurrency,
+                    pricingExchangeRate: activeConfig.pricingExchangeRate,
+                    pricingAutoRefresh: activeConfig.pricingAutoRefresh,
                     quotaStyle: activeConfig.quotaStyle,
                     quotaOtherStyle: activeConfig.quotaOtherStyle,
                     activityView: activeConfig.activityView,
@@ -1423,6 +1465,7 @@ export function createCdpManager({
                     sshHosts: Array.isArray(activeConfig.sshHosts) ? activeConfig.sshHosts : [],
                     modules: Object.assign({}, activeConfig.modules)
                   },
+                  pricingStatus: pricingService ? pricingService.getStatus() : null,
                   agyStatus,
                   modelsInfo,
                   installedFonts
@@ -1474,6 +1517,11 @@ export function createCdpManager({
                   }
                   const patchKeys = Object.keys(patch || {});
                   const isActivityPrefsOnly = patchKeys.length === 1 && patchKeys[0] === 'activityView';
+                  if (patch.pricingAutoRefresh === true && pricingService && typeof pricingService.refreshIfStale === 'function') {
+                    void pricingService.refreshIfStale().then((r) => {
+                      if (r && r.updated) void refreshAllMetrics();
+                    });
+                  }
                   if (!isActivityPrefsOnly) {
                     pendingFullSettingsInject = true;
                   }
@@ -1519,6 +1567,9 @@ export function createCdpManager({
                     enabled: activeConfig.enabled,
                     telemetryLayout: activeConfig.telemetryLayout,
                     telemetryCacheMode: activeConfig.telemetryCacheMode,
+                    pricingCurrency: activeConfig.pricingCurrency,
+                    pricingExchangeRate: activeConfig.pricingExchangeRate,
+                    pricingAutoRefresh: activeConfig.pricingAutoRefresh,
                     quotaStyle: activeConfig.quotaStyle,
                     quotaOtherStyle: activeConfig.quotaOtherStyle,
                     activityView: activeConfig.activityView,
@@ -1527,6 +1578,7 @@ export function createCdpManager({
                     sshHosts: Array.isArray(activeConfig.sshHosts) ? activeConfig.sshHosts : [],
                     modules: Object.assign({}, activeConfig.modules)
                   },
+                  pricingStatus: pricingService ? pricingService.getStatus() : null,
                   agyStatus
                 };
                 if (ws.readyState === WebSocket.OPEN) {
@@ -1898,6 +1950,17 @@ export function createCdpManager({
     targetThemeModes.clear();
   }
 
+  async function refreshAllMetrics() {
+    for (const entry of attachedTargets.values()) {
+      if (!entry.hostConfirmed || entry.isSwarmIframe) continue;
+      if (typeof entry.syncMetricsForSession === 'function') {
+        try {
+          await entry.syncMetricsForSession(true);
+        } catch {}
+      }
+    }
+  }
+
   function getNextSyncDelayMs() {
     if (!runOnce && attachedTargets.size === 0 && Date.now() < fastWatchUntilMs) {
       return FAST_WATCH_INTERVAL_MS;
@@ -1905,5 +1968,5 @@ export function createCdpManager({
     return NORMAL_SYNC_INTERVAL_MS;
   }
 
-  return { sync, closeAll, getNextSyncDelayMs };
+  return { sync, closeAll, getNextSyncDelayMs, refreshAllMetrics };
 }
