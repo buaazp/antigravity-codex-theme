@@ -5,16 +5,16 @@
   "fullMetricsNodeVersion": "22.13.0",
   "files": {
     "daemon.mjs": {
-      "sha256": "b48722383a25a70bc423ca5d9f751b6c48d3628d873f9d0be215429b73c8186a",
-      "bytes": 6566
+      "sha256": "948fea67a98260bc83075f1e844e058b2e1a1292d027b770082c62386115b341",
+      "bytes": 6595
     },
     "daemon/activity-previews.mjs": {
       "sha256": "f05aed969209418b42c72b8e8ddebb9006b4376f3e358192df613719a1285e30",
       "bytes": 10497
     },
     "daemon/cdp-bridge.mjs": {
-      "sha256": "53c30bedbc43bdfcd4748840eb243d8509bc79971b1d61bedfedd7ff1eab27a8",
-      "bytes": 68952
+      "sha256": "7530cee9e2a1ecf5159d9a52e1cafd125f10479836bd71e5ba17aeb1e2bf4183",
+      "bytes": 71163
     },
     "daemon/cdp-relaunch.mjs": {
       "sha256": "a26fbdc61ea7ec95871e1d7ce1b25b78c3ecfcdbcc677cadbd3d59108897d8e3",
@@ -41,8 +41,8 @@
       "bytes": 7745
     },
     "daemon/sqlite-metrics.mjs": {
-      "sha256": "a3588ac849953924a3005144d7478afa37f5c102dfb57dbc374214413d86ad0a",
-      "bytes": 27249
+      "sha256": "c63c2257c82f1f46dadf0b7400e39dc85f1ffee185d9326656b28ce9029dd881",
+      "bytes": 33213
     },
     "daemon/ssh-remote.mjs": {
       "sha256": "4a24219f2fc4a5c3fa192fcd0f01f6e2c0d6b00e4fe968d2cde882cfbc27a72f",
@@ -109,8 +109,8 @@
       "bytes": 73413
     },
     "runtime/55-quota-ui.js": {
-      "sha256": "36484a526ed95266286f73eee7aaca3d3371af3ee51787d29155edeb1a31dcdf",
-      "bytes": 53219
+      "sha256": "36c01bb8af091f5b73437a73c70f8ca4cedd3fef444178a078479676e70b9e83",
+      "bytes": 55683
     },
     "runtime/60-i18n-engine.js": {
       "sha256": "430b8f3fe885a0103e338b78ff34db9c1dbc55b2642cf454b6664a12602f660e",
@@ -157,8 +157,8 @@
       "bytes": 35414
     },
     "styles/35-quota.css": {
-      "sha256": "0e5f0917e01c5ea3d51248c7ead11e2db2352d5870f10ec7587fa14416d745e4",
-      "bytes": 12778
+      "sha256": "dc98803bf71836e6f847d5e4eed99fcabf9ea08b2e822d391ad6962d8e304ce2",
+      "bytes": 14208
     },
     "styles/38-activity-view.css": {
       "sha256": "f70b7efe7abc55fa077feca9e4a576bf9db69140f76fd4c7a4a7417ec37e3ded",
