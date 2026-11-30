@@ -2,6 +2,31 @@
  * core/daemon/telemetry-renderer.mjs — Codex Inline Pill, Bento Tooltip & Per-Turn Formatters
  */
 
+export const MIN_STREAM_DUR_SEC = 0.5;
+export const MIN_STREAM_RATIO = 0.25;
+export const MAX_SANITY_STREAM_TPS = 500;
+
+/**
+ * Compute display throughput (tok/s) while keeping pure streaming TPS for genuine
+ * streaming responses and falling back to end-to-end TPS when streamingDuration
+ * only reflects a tiny buffered tail (e.g., server-buffered tool calls or heavy
+ * thinking turns where most tokens were generated during TTFT).
+ */
+export function computeDisplayTps(outTok, streamSec, totDurSec) {
+  const safeOut = outTok > 0 ? outTok : 0;
+  const safeStream = streamSec > 0 ? streamSec : 0;
+  const safeTotDur = totDurSec > 0 ? totDurSec : safeStream;
+  const streamRatio = safeTotDur > 0 ? safeStream / safeTotDur : 0;
+  const streamTps = safeStream >= MIN_STREAM_DUR_SEC ? safeOut / safeStream : 0;
+  const e2eTps = safeTotDur > 0 ? safeOut / safeTotDur : 0;
+  const streamTpsValid =
+    streamTps > 0 &&
+    streamRatio >= MIN_STREAM_RATIO &&
+    streamTps <= MAX_SANITY_STREAM_TPS;
+  const displayTps = streamTpsValid ? streamTps : e2eTps;
+  return { streamTps, e2eTps, streamTpsValid, displayTps };
+}
+
 export function fmtTok(n) {
   if (!n || n <= 0) return '0';
   if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
@@ -407,8 +432,6 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim) 
   }
 
   const keys = Array.from(bucketMap.keys()).sort((a, b) => a - b);
-  const MIN_STREAM_DUR_SEC = 0.12;
-  const MAX_SANITY_STREAM_TPS = 3000;
   const turns = [];
 
   for (let ki = 0; ki < keys.length; ki++) {
@@ -447,9 +470,8 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim) 
     const lastG = gens[gens.length - 1];
     const lastCtx = lastG.ctx;
     const contextLimit = manualLim > 0 ? manualLim : nativeMaxCtx > 0 ? nativeMaxCtx : fallbackLim;
-    const streamTps = streamSum >= MIN_STREAM_DUR_SEC ? outTokSum / streamSum : 0;
-    const e2eTps = totDurSum > 0 ? outTokSum / totDurSum : 0;
-    const tps = Math.round(streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS ? streamTps : e2eTps);
+    const { e2eTps, displayTps } = computeDisplayTps(outTokSum, streamSum, totDurSum);
+    const tps = Math.round(displayTps);
     const totalPromptTurn = inTokSum + cacheWriteSum + cacheReadSum;
     const model = formatTurnModelName(gens);
     const cacheRate = totalPromptTurn > 0 ? ((cacheReadSum / totalPromptTurn) * 100).toFixed(1) + '%' : '0.0%';

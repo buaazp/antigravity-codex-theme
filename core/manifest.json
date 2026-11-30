@@ -37,16 +37,16 @@
       "bytes": 7683
     },
     "daemon/sqlite-metrics.mjs": {
-      "sha256": "b15ba8b56e50d56a58cdf4fab367ab8019991052b42dd9d73ddafcadc81284d7",
-      "bytes": 21971
+      "sha256": "d52c7dfd741ecfde4c8ea7c75b3b14a1e65a04992affba054e280f0d38070e24",
+      "bytes": 21691
     },
     "daemon/ssh-remote.mjs": {
       "sha256": "6be0da34d9b0a78449ed34bceba5b11c087d884d9c6fa1519b1502052b49ab1a",
       "bytes": 33526
     },
     "daemon/telemetry-renderer.mjs": {
-      "sha256": "186e438512a681e2eccbbdbc15f771ce30f7602af6a27f5d56ee6dda1d636ef7",
-      "bytes": 19694
+      "sha256": "fb6ce2748d27b6ce4304c7d1192be905328db17fd012f3d9f708a3501a4afb71",
+      "bytes": 20616
     },
     "daemon/updater.mjs": {
       "sha256": "06c60172a216e114a3be991ef4a0e1218e8bc6dcfeecaba73e422dfba584730e",

@@ -15,6 +15,7 @@ import { readRecentLsRetryInfo } from './ls-log.mjs';
 import {
   fmtTok,
   formatContextLimitLabel,
+  computeDisplayTps,
   buildInlineTelemetryHtml,
   buildMetricsTooltipHtml,
   buildTurnSummaries
@@ -306,11 +307,7 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
         }
       }
       const contextLimitTokens = manualLim > 0 ? manualLim : nativeContextLimit > 0 ? nativeContextLimit : fallbackLim;
-      const MIN_STREAM_DUR_SEC = 0.12;
-      const MAX_SANITY_STREAM_TPS = 3000;
-      const streamTps = last.stream >= MIN_STREAM_DUR_SEC ? last.outTok / last.stream : 0;
-      const e2eTps = last.totDur > 0 ? last.outTok / last.totDur : 0;
-      const displayTps = streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS ? streamTps : e2eTps;
+      const { streamTps, e2eTps, streamTpsValid, displayTps } = computeDisplayTps(last.outTok, last.stream, last.totDur);
       const ctxPct = Math.round((last.ctx / contextLimitTokens) * 100);
       const ctxClass = ctxPct >= 90 ? 'ag-ctx-crit' : ctxPct >= 75 ? 'ag-ctx-warn' : 'ag-ctx-ok';
       const lastCacheRate = last.ctx > 0 ? ((last.cacheRead / last.ctx) * 100).toFixed(1) : '0.0';
@@ -454,7 +451,6 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
         sessionCacheRate
       });
 
-      const streamTpsValid = streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS;
       const tooltipHtml = buildMetricsTooltipHtml({
         genIdx: last.idx + 1,
         streamTps,

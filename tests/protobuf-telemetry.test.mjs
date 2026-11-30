@@ -22,7 +22,9 @@ const {
 const {
   fmtTok,
   computeSegPcts,
+  computeDisplayTps,
   buildInlineTelemetryHtml,
+  buildMetricsTooltipHtml,
   buildTurnSummaries
 } = await import('../core/daemon/telemetry-renderer.mjs');
 
@@ -220,4 +222,120 @@ test('computeSegPcts & buildTurnSummaries compute balanced bar percentages and t
   assert.equal(turns[0].cacheRate, '90.0%');
   assert.equal(fmtTok(1500), '1.5k');
   assert.equal(fmtTok(1500000), '1.50M');
+});
+
+test('computeDisplayTps preserves genuine streaming TPS and falls back to E2E on buffered burst spikes', () => {
+  // Normal streaming response (e.g. 1240 tok, TTFT 7.15s, stream 11.17s)
+  const normal = computeDisplayTps(1240, 11.17, 18.32);
+  assert.equal(normal.streamTpsValid, true);
+  assert.equal(Math.round(normal.displayTps), 111);
+
+  // Genuine fast streaming model (e.g. 3361 tok, TTFT 16.32s, stream 6.98s, ratio 0.30)
+  const fast = computeDisplayTps(3361, 6.98, 23.3);
+  assert.equal(fast.streamTpsValid, true);
+  assert.equal(Math.round(fast.displayTps), 482);
+
+  // Buffered tool-call tail spike: tiny stream < 0.5s (325 tok, TTFT 10.964s, stream 0.146s)
+  const shortTail = computeDisplayTps(325, 0.146, 11.11);
+  assert.equal(shortTail.streamTpsValid, false);
+  assert.equal(shortTail.streamTps, 0);
+  assert.equal(Math.round(shortTail.displayTps), 29);
+
+  // Low stream-to-total ratio spike even when stream >= 0.5s (buffered tool call / heavy thinking)
+  const lowRatioShort = computeDisplayTps(2255, 0.85, 10.05);
+  assert.equal(lowRatioShort.streamTpsValid, false);
+  assert.equal(Math.round(lowRatioShort.displayTps), 224);
+
+  const lowRatioLong = computeDisplayTps(6407, 4.81, 25.94);
+  assert.equal(lowRatioLong.streamTpsValid, false);
+  assert.equal(Math.round(lowRatioLong.displayTps), 247);
+
+  // Sanity upper-bound overflow (> 500 tok/s) falls back to E2E
+  const capped = computeDisplayTps(1200, 2.0, 2.5);
+  assert.equal(capped.streamTpsValid, false);
+  assert.equal(Math.round(capped.displayTps), 480);
+
+  // Zero-output guard
+  const zero = computeDisplayTps(0, 1.0, 2.0);
+  assert.equal(zero.streamTpsValid, false);
+  assert.equal(zero.displayTps, 0);
+});
+
+test('buildTurnSummaries falls back to E2E TPS when multi-step buffered tool calls sum past 0.5s stream', () => {
+  const bufferedSteps = Array.from({ length: 5 }, (_, i) => ({
+    idx: i,
+    inTok: 1000,
+    outTok: 300,
+    cacheWrite: 0,
+    cacheRead: 0,
+    ctx: 1000,
+    maxCtx: 512000,
+    maxStepIdx: 2 + i,
+    modelName: 'Gemini 4 Neon (High)',
+    thinkTok: 120,
+    respTok: 180,
+    ttft: 10.0,
+    stream: 0.2,
+    totDur: 10.2
+  }));
+
+  const turns = buildTurnSummaries(bufferedSteps, [1], 0, 256000);
+  assert.equal(turns.length, 1);
+  // Summed stream is 1.0s (>= 0.5s), but stream/totDur is 1.0/51.0 = 1.96% (< 25%),
+  // so it must fall back to E2E (1500 / 51 = 29 tok/s) instead of reporting 1500 tok/s.
+  assert.equal(turns[0].tps, 29);
+  assert.equal(turns[0].e2eTps, 29.4);
+});
+
+test('buildMetricsTooltipHtml switches subtitle to E2E average when streamTpsValid is false', () => {
+  const { streamTps, e2eTps, streamTpsValid } = computeDisplayTps(325, 0.146, 11.11);
+  const html = buildMetricsTooltipHtml({
+    genIdx: 1,
+    streamTps,
+    e2eTps,
+    streamTpsValid,
+    last: {
+      idx: 0,
+      inTok: 5000,
+      cacheWrite: 0,
+      cacheRead: 0,
+      outTok: 325,
+      thinkTok: 130,
+      respTok: 195,
+      ctx: 5000,
+      ttft: 10.964,
+      stream: 0.146,
+      totDur: 11.11,
+      modelName: 'Gemini 4 Neon (High)'
+    },
+    lastCacheRate: '0.0',
+    ctxPct: 1,
+    contextLimitTokens: 512000,
+    limitKStr: '512k',
+    remainCtx: 507000,
+    compactedPending: false,
+    compactSummaryKb: 0,
+    compactingNow: false,
+    generatingPending: false,
+    pendingRetrying: false,
+    lastErrorMsg: '',
+    turnSteps: 1,
+    turnOut: 325,
+    turnThink: 130,
+    turnResp: 195,
+    turnDur: 11.11,
+    userStepsCount: 1,
+    validCount: 1,
+    totalIn: 5000,
+    totalCacheWrite: 0,
+    totalCache: 0,
+    totalPrompt: 5000,
+    sessionCacheRate: '0.0',
+    totalOut: 325,
+    totalThink: 130,
+    totalResp: 195
+  });
+  assert.ok(html.includes('29.3'));
+  assert.ok(html.includes('端到端均值'));
+  assert.ok(!html.includes('2227'));
 });
