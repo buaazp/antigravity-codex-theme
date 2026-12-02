@@ -35,6 +35,7 @@ const protoMod = await loadOptionalModule('daemon/protobuf.mjs');
 const lsLogMod = await loadOptionalModule('daemon/ls-log.mjs');
 const sqliteMetricsMod = await loadOptionalModule('daemon/sqlite-metrics.mjs');
 const pricingMod = await loadOptionalModule('daemon/pricing.mjs');
+const fxRatesMod = await loadOptionalModule('daemon/fx-rates.mjs');
 const promptSuggestMod = await loadOptionalModule('daemon/prompt-suggest.mjs');
 const activityPreviewsMod = await loadOptionalModule('daemon/activity-previews.mjs');
 
@@ -73,11 +74,17 @@ const pricingService =
     ? pricingMod.createPricingService({ userDir: USER_DIR })
     : null;
 
+const fxService =
+  fxRatesMod && typeof fxRatesMod.createFxRatesService === 'function'
+    ? fxRatesMod.createFxRatesService({ userDir: USER_DIR })
+    : null;
+
 const metricsReader = sqliteMetricsMod
   ? sqliteMetricsMod.createMetricsReader({
       getDatabaseSync: () => DatabaseSync,
       getConfig: () => bundleCtrl.getState().activeConfig,
-      pricingService
+      pricingService,
+      fxService
     })
   : { parseConversationMetrics: () => null, getUsageSummary: () => null };
 
@@ -145,6 +152,7 @@ const cdpManager = createCdpManager({
   bundleCtrl,
   metricsReader,
   pricingService,
+  fxService,
   promptSuggester,
   activityPreviewReader,
   usageAnalyticsReader,
@@ -203,6 +211,18 @@ export async function startDaemon() {
   }
   if (!cliOpts.runOnce && pricingService && activeConfig.modules.metrics && activeConfig.pricingAutoRefresh !== false) {
     void pricingService.refreshIfStale().then((res) => {
+      if (res && res.updated && typeof cdpManager.refreshAllMetrics === 'function') {
+        void cdpManager.refreshAllMetrics();
+      }
+    });
+  }
+  if (
+    !cliOpts.runOnce &&
+    fxService &&
+    activeConfig.modules.metrics &&
+    (activeConfig.pricingAutoRefresh !== false || activeConfig.pricingCurrency === 'CNY')
+  ) {
+    void fxService.refreshIfStale().then((res) => {
       if (res && res.updated && typeof cdpManager.refreshAllMetrics === 'function') {
         void cdpManager.refreshAllMetrics();
       }
