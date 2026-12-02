@@ -65,7 +65,7 @@
     };
   }
 
-  function createUsageAnalyticsPane({ root, request, isZhUi, openChat, sshHosts }) {
+  function createUsageAnalyticsPane({ root, request, isZhUi, openChat, sshHosts, setCurrency = null }) {
     const t = (en, zh) => isZhUi() ? zh : en;
     const locale = () => isZhUi() ? 'zh-CN' : 'en-US';
     const esc = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => ({
@@ -258,6 +258,16 @@
       }
       const hasAnyFilter = Boolean(state.filters.model || state.filters.project || state.filters.effort || state.filters.source || state.selectedDay || state.logChatId);
       const updated = result?.generatedAtMs ? new Date(result.generatedAtMs).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
+      const pInfo = result?.pricing || {};
+      const curCurrency = pInfo.currency === 'CNY' ? 'CNY' : 'USD';
+      const rateNum = Number(pInfo.exchangeRate) > 0 ? Number(pInfo.exchangeRate) : 7.2;
+      const rateText = rateNum.toFixed(4).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
+      const pricingSrcText = pInfo.pricingSource === 'openrouter' ? 'OpenRouter' : t('Built-in', '内置价目');
+      const fxTip = pricingSrcText + ' · 1 USD = ¥' + rateText;
+      const currencyToggle = '<div class="ag-ua-seg ag-ua-currency-seg" role="group" aria-label="' + t('Currency', '币种') + '" title="' + esc(fxTip) + '">' +
+        '<button type="button" data-ua-action="currency" data-ua-value="USD" aria-pressed="' + (curCurrency === 'USD') + '">$</button>' +
+        '<button type="button" data-ua-action="currency" data-ua-value="CNY" aria-pressed="' + (curCurrency === 'CNY') + '">¥</button>' +
+        '</div>';
       return '<div class="ag-ua-filterbar"><div class="ag-ua-range-group" role="group" aria-label="' + t('Time range', '时间范围') + '">' +
         ranges.map(([key, name]) => '<button type="button" data-ua-action="range" data-ua-value="' + key + '" aria-pressed="' + (state.range === key) + '">' + esc(name) + '</button>').join('') +
         '</div>' +
@@ -268,6 +278,7 @@
         pillSelect('filter-source', t('Source', '来源'), ['main', 'subagent'], state.filters.source, (k) => k === 'subagent' ? t('Subagent', '子代理') : t('Main', '主对话')) +
         (hasAnyFilter ? '<button type="button" class="ag-ua-pill-btn ag-ua-pill-btn--acc" data-ua-action="clear-filters">' + t('Reset ×', '重置 ×') + '</button>' : '') +
         '<div class="ag-ua-filter-r">' +
+        currencyToggle +
         (updated ? '<span class="ag-ua-updated">' + t('Updated ', '更新于 ') + esc(updated) + '</span>' : '') +
         '<button type="button" class="ag-ua-pill-btn" data-ua-action="refresh"' +
         (updated ? ' title="' + esc(t('Updated ', '更新于 ') + updated) + '"' : '') + '>' + t('Refresh', '刷新') + '</button></div></div>';
@@ -1058,6 +1069,15 @@
       const action = el.getAttribute('data-ua-action');
       const value = el.getAttribute('data-ua-value') || '';
       if (action === 'open') { openChat(value); return; }
+      if (action === 'currency') {
+        const nextCur = value === 'CNY' ? 'CNY' : 'USD';
+        if (result && typeof result === 'object') {
+          result.pricing = Object.assign({}, result.pricing || {}, { currency: nextCur });
+        }
+        render();
+        if (typeof setCurrency === 'function') setCurrency(nextCur);
+        return;
+      }
       if (action === 'trend-metric') { state.trendMetric = value; render(); return; }
       if (action === 'hm-mode') { state.hmMode = value; render(); return; }
       if (action === 'donut-mode') {
@@ -1308,15 +1328,26 @@
       return Boolean(link);
     }
 
+    function setCurrency(nextCurrency) {
+      if (disposed || typeof window.__agUpdateSettings !== 'function') return;
+      const reqId = 'ua-cur-' + Date.now() + '-' + (++sequence);
+      try {
+        window.__agUpdateSettings(JSON.stringify({ reqId, patch: { pricingCurrency: nextCurrency === 'CNY' ? 'CNY' : 'USD' } }));
+      } catch {}
+    }
+
     function deactivate(event) {
       const button = event.target.closest?.('button');
       if (button && button !== nav) {
+        window.__ag_analytics_tab_open = false;
         modal.removeAttribute('data-ag-analytics-open');
         nav.setAttribute('aria-current', 'false');
       }
     }
 
     function activate() {
+      window.__ag_analytics_tab_open = true;
+      window.__ag_settings_tab_open = false;
       modal.setAttribute('data-ag-analytics-open', '1');
       nav.setAttribute('aria-current', 'page');
       openRequested = false;
@@ -1324,6 +1355,9 @@
     }
 
     function detach() {
+      if (!modal || !modal.isConnected) {
+        window.__ag_analytics_tab_open = false;
+      }
       sidebar?.removeEventListener('click', deactivate, true);
       nav?.removeEventListener('click', activate);
       modal?.removeAttribute('data-ag-analytics-open');
@@ -1374,10 +1408,10 @@
             .filter(host => host && !host.startsWith('-') && /^[a-zA-Z0-9_@][a-zA-Z0-9._:@-]{0,127}$/.test(host))
         )
       );
-      pane = createUsageAnalyticsPane({ root, request, isZhUi: () => Boolean(MODULES.i18n), openChat, sshHosts });
+      pane = createUsageAnalyticsPane({ root, request, isZhUi: () => Boolean(MODULES.i18n), openChat, sshHosts, setCurrency });
       sidebar.addEventListener('click', deactivate, true);
       nav.addEventListener('click', activate);
-      if (openRequested) nav.click();
+      if (openRequested || window.__ag_analytics_tab_open) nav.click();
     }
 
     function open() {
