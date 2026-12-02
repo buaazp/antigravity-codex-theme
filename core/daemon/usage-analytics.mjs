@@ -472,7 +472,7 @@ function summarize(entries, opts, sqliteAvailable, scanStats, costOpts = {}) {
   const selectedInWindow = selectedDay && window.dayKeys.includes(selectedDay) ? selectedDay : null;
 
   const costCtx = createCostContext(costOpts);
-  const { currency, exchangeRate, pricingSource, fxSource } = costCtx;
+  const { enabled: pricingEnabled, currency, exchangeRate, pricingSource, fxSource } = costCtx;
   const costTotals = {
     totalCostUsd: 0,
     inputCostUsd: 0,
@@ -952,6 +952,7 @@ function summarize(entries, opts, sqliteAvailable, scanStats, costOpts = {}) {
     isHourly,
     window,
     pricing: {
+      enabled: pricingEnabled,
       currency,
       exchangeRate,
       pricingSource,
@@ -1179,6 +1180,7 @@ export function createUsageAnalyticsReader({
     const DatabaseSync = getDatabaseSync?.();
     if (!DatabaseSync || !dir) return null;
     const costCtx = createCostContext({ pricingService, fxService, getConfig });
+    if (!costCtx.enabled) return null;
     const { currency, currencyCfg, pricingSource, priceSig } = costCtx;
     if (
       !force &&
