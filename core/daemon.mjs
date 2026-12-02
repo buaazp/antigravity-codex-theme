@@ -213,7 +213,8 @@ export async function startDaemon() {
     console.error('[Daemon] Initial sync error:', err?.message || err);
   }
   const needsPricingServices = Boolean(
-    activeConfig.modules.metrics || activeConfig.modules.usageAnalytics || activeConfig.modules.quotaSidebar
+    activeConfig.modules.pricing !== false &&
+      (activeConfig.modules.metrics || activeConfig.modules.usageAnalytics || activeConfig.modules.quotaSidebar)
   );
   if (!cliOpts.runOnce && pricingService && needsPricingServices && activeConfig.pricingAutoRefresh !== false) {
     void pricingService.refreshIfStale().then((res) => {

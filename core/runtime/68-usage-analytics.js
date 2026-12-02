@@ -129,6 +129,7 @@
       const loc = locale(), f = getLocaleFormatters(loc), v = Math.round(num(n));
       return f ? f.int.format(v) : v.toLocaleString(loc);
     };
+    const pricingOn = () => (typeof MODULES !== 'undefined' ? MODULES.pricing !== false : true) && result?.pricing?.enabled !== false;
     const pricingMeta = () => {
       const p = result?.pricing || {};
       const isCny = p.currency === 'CNY';
@@ -320,16 +321,19 @@
         const d = new Date(result.generatedAtMs), loc = locale(), f = getLocaleFormatters(loc);
         return f ? f.time.format(d) : d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
       })() : '';
-      const pInfo = result?.pricing || {};
-      const curCurrency = pInfo.currency === 'CNY' ? 'CNY' : 'USD';
-      const rateNum = Number(pInfo.exchangeRate) > 0 ? Number(pInfo.exchangeRate) : 7.2;
-      const rateText = rateNum.toFixed(4).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
-      const pricingSrcText = pInfo.pricingSource === 'openrouter' ? 'OpenRouter' : t('Built-in', '内置价目');
-      const fxTip = pricingSrcText + ' · 1 USD = ¥' + rateText;
-      const currencyToggle = '<div class="ag-ua-seg ag-ua-currency-seg" role="group" aria-label="' + t('Currency', '币种') + '" title="' + esc(fxTip) + '">' +
-        '<button type="button" data-ua-action="currency" data-ua-value="USD" aria-pressed="' + (curCurrency === 'USD') + '">$</button>' +
-        '<button type="button" data-ua-action="currency" data-ua-value="CNY" aria-pressed="' + (curCurrency === 'CNY') + '">¥</button>' +
-        '</div>';
+      let currencyToggle = '';
+      if (pricingOn()) {
+        const pInfo = result?.pricing || {};
+        const curCurrency = pInfo.currency === 'CNY' ? 'CNY' : 'USD';
+        const rateNum = Number(pInfo.exchangeRate) > 0 ? Number(pInfo.exchangeRate) : 7.2;
+        const rateText = rateNum.toFixed(4).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
+        const pricingSrcText = pInfo.pricingSource === 'openrouter' ? 'OpenRouter' : t('Built-in', '内置价目');
+        const fxTip = pricingSrcText + ' · 1 USD = ¥' + rateText;
+        currencyToggle = '<div class="ag-ua-seg ag-ua-currency-seg" role="group" aria-label="' + t('Currency', '币种') + '" title="' + esc(fxTip) + '">' +
+          '<button type="button" data-ua-action="currency" data-ua-value="USD" aria-pressed="' + (curCurrency === 'USD') + '">$</button>' +
+          '<button type="button" data-ua-action="currency" data-ua-value="CNY" aria-pressed="' + (curCurrency === 'CNY') + '">¥</button>' +
+          '</div>';
+      }
       return '<div class="ag-ua-filterbar"><div class="ag-ua-range-group" role="group" aria-label="' + t('Time range', '时间范围') + '">' +
         ranges.map(([key, name]) => '<button type="button" data-ua-action="range" data-ua-value="' + key + '" aria-pressed="' + (state.range === key) + '">' + esc(name) + '</button>').join('') +
         '</div>' +
@@ -364,6 +368,7 @@
       const outSubShort = thinking > 0
         ? (isZhUi() ? '含思考 ' + compact(thinking) + ' (' + thinkPct + '%)' : 'Think ' + compact(thinking) + ' (' + thinkPct + '%)')
         : (outTok > 0 ? t('Reply output only', '纯回复输出') : t('No output yet', '暂无输出'));
+      const showCost = pricingOn();
       const pricedCount = num(k.pricedCalls);
       const callsCount = num(k.calls);
       const hasPriced = pricedCount > 0 || callsCount === 0;
@@ -373,7 +378,7 @@
         : (pricedCount > 0 && num(k.unpricedCalls) > 0
           ? intFmt(pricedCount) + '/' + intFmt(callsCount) + t(' priced', ' 已定价')
           : (pricingMeta().isCny ? 'CNY · OpenRouter' : 'USD · OpenRouter'));
-      return '<section class="ag-ua-kpi-row ag-ua-num">' +
+      return '<section class="ag-ua-kpi-row' + (showCost ? '' : ' ag-ua-kpi-row--5') + ' ag-ua-num">' +
         '<div class="ag-ua-card ag-ua-kpi-card"><div class="ag-ua-kpi-hd"><span>' + t('Total tokens', '总 Token') + '</span>' +
           deltaHtml(k.totalTok, k.prevPeriodTotalTok) + '</div>' +
           '<div class="ag-ua-kpi-val">' + esc(compact(k.totalTok)) + '</div>' +
@@ -394,10 +399,12 @@
           deltaHtml(k.cacheHitRate, k.prevPeriodCacheHitRate, true) + '</div>' +
           '<div class="ag-ua-kpi-val">' + esc(usageAnalyticsShare(hitPct)) + '</div>' +
           '<div class="ag-ua-kpi-sub">' + esc(intFmt(Math.round(num(k.avgTps)))) + ' tok/s · ' + t('TTFT ', '首字 ') + esc(exact(k.avgTtftSec)) + 's</div></div>' +
-        '<div class="ag-ua-card ag-ua-kpi-card"><div class="ag-ua-kpi-hd"><span>' + t('Est. Cost', '预估费用') + '</span>' +
-          deltaHtml(k.totalCostUsd, k.prevPeriodCostUsd) + '</div>' +
-          '<div class="ag-ua-kpi-val">' + esc(formatCostVal(k.totalCostUsd, hasPriced)) + '</div>' +
-          '<div class="ag-ua-kpi-sub">' + esc(costSub) + '</div></div>' +
+        (showCost
+          ? '<div class="ag-ua-card ag-ua-kpi-card"><div class="ag-ua-kpi-hd"><span>' + t('Est. Cost', '预估费用') + '</span>' +
+              deltaHtml(k.totalCostUsd, k.prevPeriodCostUsd) + '</div>' +
+              '<div class="ag-ua-kpi-val">' + esc(formatCostVal(k.totalCostUsd, hasPriced)) + '</div>' +
+              '<div class="ag-ua-kpi-sub">' + esc(costSub) + '</div></div>'
+          : '') +
         '</section>';
     }
 
@@ -442,9 +449,10 @@
     }
 
     function trendCard() {
+      const showCost = pricingOn();
       const isHourly = Boolean(result?.isHourly && result?.history?.hours?.length);
       const raw = isHourly ? result.history.hours : (result?.history?.days || []);
-      const metric = state.trendMetric;
+      const metric = !showCost && state.trendMetric === 'cost' ? 'tok' : state.trendMetric;
       const items = raw.map((item) => {
         if (isHourly) {
           const inp = num(item.inTok) + num(item.cacheWrite);
@@ -559,7 +567,7 @@
                 '\n' + t('Total ', '总计 ') + compact(it.totalTok) + ' · ' + intFmt(it.calls) + t(' calls', ' 次调用')
               : isCalls
                 ? it.label + ' · ' + intFmt(it.calls) + t(' calls', ' 次调用')
-                : it.label + ' · ' + t('Total ', '总计 ') + compact(it.totalTok) + (it.costUsd > 0 ? ' · ' + formatCostVal(it.costUsd, true) : '') +
+                : it.label + ' · ' + t('Total ', '总计 ') + compact(it.totalTok) + (showCost && it.costUsd > 0 ? ' · ' + formatCostVal(it.costUsd, true) : '') +
                   '\n' + t('Cache ', '缓存 ') + compact(it.cacheRead) + ' · ' + t('In ', '输入 ') + compact(it.inTok) + ' · ' + t('Out ', '输出 ') + compact(it.outTok);
             marks += '<g' + (it.day ? ' role="button" tabindex="0" data-ua-action="day" data-ua-value="' + esc(it.day) + '" aria-pressed="' + selected + '"' : ' tabindex="0"') +
               ' data-ua-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
@@ -611,7 +619,10 @@
             '</span><span><i style="background:var(--ag-ua-bar-cache)"></i>' + t('Cache', '缓存') + '</span></div>'
           : '') +
         '</div><div class="ag-ua-seg">' +
-        [['tok', 'Token'], ['cost', t('Cost', '费用')], ['calls', t('Calls', '调用')], ['hit', t('Hit %', '命中率')], ['tps', t('Speed', '速度')]].map(([k, lbl]) =>
+        (showCost
+          ? [['tok', 'Token'], ['cost', t('Cost', '费用')], ['calls', t('Calls', '调用')], ['hit', t('Hit %', '命中率')], ['tps', t('Speed', '速度')]]
+          : [['tok', 'Token'], ['calls', t('Calls', '调用')], ['hit', t('Hit %', '命中率')], ['tps', t('Speed', '速度')]]
+        ).map(([k, lbl]) =>
           '<button type="button" data-ua-action="trend-metric" data-ua-value="' + k + '" aria-pressed="' + (metric === k) + '">' + esc(lbl) + '</button>'
         ).join('') + '</div></div>' + svgHtml + '</div>';
     }
@@ -715,7 +726,9 @@
     }
 
     function donutCard(groupKey, title, iconName, store, projectMap) {
-      const mode = state.donuts[groupKey] || 'tok';
+      const showCost = pricingOn();
+      const rawMode = state.donuts[groupKey] || 'tok';
+      const mode = !showCost && rawMode === 'cost' ? 'tok' : rawMode;
       const dist = result?.distributions || {};
       const isSourceMode = groupKey === 'tokenType' && mode === 'calls';
       const activeGroup = isSourceMode ? 'source' : groupKey;
@@ -767,7 +780,7 @@
       return '<div class="ag-ua-card"><div class="ag-ua-ch"><div class="ag-ua-ch-l">' + iconSvg(iconName) + '<h4>' + esc(title) + '</h4></div>' +
         '<div class="ag-ua-seg">' +
         '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':tok" aria-pressed="' + (mode === 'tok') + '">Token</button>' +
-        '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':cost" aria-pressed="' + (mode === 'cost') + '">' + t('Cost', '费用') + '</button>' +
+        (showCost ? '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':cost" aria-pressed="' + (mode === 'cost') + '">' + t('Cost', '费用') + '</button>' : '') +
         '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':calls" aria-pressed="' + (mode === 'calls') + '">' + esc(altBtnLabel) + '</button>' +
         '</div></div>' +
         (!items.length
@@ -784,7 +797,7 @@
       const ttftPct = dur > 0 ? Math.min(100, Math.max(0, num(item.ttft) / dur * 100)) : 100;
       const isErr = Boolean(item.errCode || item.errMsg);
       const ctxPct = Math.min(100, num(item.ctxPct));
-      const costStripHtml = item.priced
+      const costStripHtml = pricingOn() && item.priced
         ? '<div class="ag-ua-cost-strip">' +
             '<span>' + t('Cost', '费用') + ' <strong>' + esc(formatCostVal(item.costUsd, true)) + '</strong></span>' +
             '<span>' + t('Input', '输入') + ' ' + esc(formatCostVal(item.inputUsd, true)) + '</span>' +
@@ -835,6 +848,7 @@
     }
 
     function buildLogsParts(store, projectMap = null) {
+      const showCost = pricingOn();
       const logs = result?.logs || { items: [], totalMatched: 0, totalAll: 0, errorCount: 0, slowCount: 0, page: 1, pageSize: 20, totalPages: 1 };
       const startIdx = logs.totalMatched > 0 ? (logs.page - 1) * logs.pageSize + 1 : 0;
       const endIdx = Math.min(logs.totalMatched, logs.page * logs.pageSize);
@@ -859,7 +873,7 @@
             '<span class="r" style="font-weight:550">' + (isErr ? '—' : esc(intFmt(item.outTok))) + '</span>' +
             '<span class="r" style="color:var(--ag-ua-muted)">' + esc(intFmt(item.cacheRead)) + '</span>' +
             '<span class="r ' + hitCls + '" style="font-weight:500">' + esc(usageAnalyticsShare(hit)) + '</span>' +
-            '<span class="r" style="font-weight:550">' + esc(formatCostVal(item.costUsd, item.priced !== false && num(item.costUsd) >= 0 && Boolean(item.priced))) + '</span>' +
+            (showCost ? '<span class="r" style="font-weight:550">' + esc(formatCostVal(item.costUsd, item.priced !== false && num(item.costUsd) >= 0 && Boolean(item.priced))) + '</span>' : '') +
             '<span class="r">' + (isErr ? '<span class="ag-ua-tag-err">' + esc(item.errCode || 'ERR') + '</span>' : '<span' + (dur >= 15 ? ' class="is-warn"' : '') + '>' + esc(exact(dur)) + 's</span>') + '</span>' +
           '</button>' + (open ? logDetailHtml(item, info.title, ws) : '') + '</div>';
       }).join('');
@@ -891,7 +905,7 @@
         '<div class="ag-ua-log-cols">' +
           '<span>' + t('Time ↓', '时间 ↓') + '</span><span>' + t('Model', '模型') + '</span><span>' + t('Project / Chat', '项目 / 对话') + '</span>' +
           '<span class="r">' + t('Input', '输入 TOKEN') + '</span><span class="r">' + t('Output', '输出 TOKEN') + '</span><span class="r">' + t('Cache', '缓存 TOKEN') + '</span>' +
-          '<span class="r">' + t('Hit %', '命中率') + '</span><span class="r">' + t('Cost', '费用') + '</span><span class="r">' + t('Latency', '耗时 / 状态') + '</span>' +
+          '<span class="r">' + t('Hit %', '命中率') + '</span>' + (showCost ? '<span class="r">' + t('Cost', '费用') + '</span>' : '') + '<span class="r">' + t('Latency', '耗时 / 状态') + '</span>' +
         '</div>' +
         (rows || '<div class="ag-ua-empty">' + t('No matching requests.', '没有匹配的请求记录。') + '</div>') +
         '<div class="ag-ua-log-pager ag-ua-num"><span>' + t('Page ', '第 ') + logs.page + ' / ' + logs.totalPages + t('', ' 页') + '</span>' +
@@ -912,7 +926,7 @@
         (state.logChatId ? '<button type="button" class="ag-ua-pill-btn ag-ua-pill-btn--acc" data-ua-action="filter-chat" data-ua-value="' + esc(state.logChatId) + '">' + t('Single chat ×', '单对话筛选 ×') + '</button>' : '') +
         '</div><span class="ag-ua-num" data-ua-slot="log-summary" style="font-size:12px;color:var(--ag-ua-muted)">' + parts.summary + '</span></div>' +
         '<div class="ag-ua-log-hint">' + t('Click any row to inspect latency split, thinking/reply output and raw errors', '点击任意行可查看单次请求的延迟拆分、思考/回复输出与原始报错') + '</div>' +
-        '<div class="ag-ua-card ag-ua-log-card" data-ua-slot="log-card">' + parts.card + '</div></section>';
+        '<div class="ag-ua-card ag-ua-log-card' + (pricingOn() ? '' : ' ag-ua-log-card--nocost') + '" data-ua-slot="log-card">' + parts.card + '</div></section>';
     }
 
     function notice() {
@@ -1067,6 +1081,7 @@
         const cardSlot = root.querySelector?.('[data-ua-slot="log-card"]');
         if (segSlot && sumSlot && cardSlot) {
           const parts = buildLogsParts(store, projectMap);
+          cardSlot.classList?.toggle('ag-ua-log-card--nocost', !pricingOn());
           segSlot.innerHTML = parts.filterSeg;
           sumSlot.innerHTML = parts.summary;
           cardSlot.innerHTML = parts.card;
