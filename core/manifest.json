@@ -13,8 +13,8 @@
       "bytes": 10497
     },
     "daemon/cdp-bridge.mjs": {
-      "sha256": "7878f2e4b3ecd83fab5855ce890f58048094ed4463d12c2e23ef7952c7195ec7",
-      "bytes": 86543
+      "sha256": "1a563e2e8cbb6190b5da29bf7dc3990868b603da752dce9264d0ce9ab6a81d9b",
+      "bytes": 86983
     },
     "daemon/cdp-relaunch.mjs": {
       "sha256": "b1b1b4947bc0a4a9b88ecb0712e9f7a1fdc6ad546da994a571f1dfcf3be6d638",
@@ -33,8 +33,8 @@
       "bytes": 30539
     },
     "daemon/pricing.mjs": {
-      "sha256": "a2ec28169c717139e1ede7857f37bee3f0e4155860a274e4e0a33bd0616f20f2",
-      "bytes": 18249
+      "sha256": "6ca8b791f6cc17278eee07fa5b7c1ab83aff5f5a09f984b1ab1c0fd33f146bbd",
+      "bytes": 20996
     },
     "daemon/prompt-suggest.mjs": {
       "sha256": "7bfceff33a354c0cb52652224a3abc030ff60c5b6304f49703cef3fad3b58f57",
@@ -45,24 +45,24 @@
       "bytes": 7745
     },
     "daemon/sqlite-metrics.mjs": {
-      "sha256": "12680b844ee28903838a4f6214c7e8f51485fe64387f2aa6f5ec402d54d7cedb",
-      "bytes": 33634
+      "sha256": "a13a7b98722cbd11b99d3d99a035035dc9829cffb5109f7646ca4eb49914f300",
+      "bytes": 31863
     },
     "daemon/ssh-remote.mjs": {
       "sha256": "838e88eda2c96386a5a492f2633cd73435465ae025d63372e5c9dbced615f029",
       "bytes": 39028
     },
     "daemon/telemetry-renderer.mjs": {
-      "sha256": "8df0ffe7ff9bab908a67e95c0e444e3f4624f751397a2cdc5c78d3c8bd8cb40b",
-      "bytes": 32559
+      "sha256": "23b564269b571ef24edec225b5be3fdb1e24a9c7a437e1b8b084d715e1385921",
+      "bytes": 32267
     },
     "daemon/updater.mjs": {
       "sha256": "6ea235be555fddfb2c5c81e8da4642c8a7baf05bccb1d935a4634827a23a2fbe",
       "bytes": 18499
     },
     "daemon/usage-analytics.mjs": {
-      "sha256": "ddc75a73e469d3bf54ab5e651c82bb8a75e7f467d93cf02d924aa589c4cc57a1",
-      "bytes": 51756
+      "sha256": "dbab7a3eed22a06a04043b846214ca77476c65f258600d20281b41364a8a64a6",
+      "bytes": 53371
     },
     "i18n.json": {
       "sha256": "e69c6a5b9cb97ec8541e77dc3cddcc33584476d5d9feecf36df9a1085d50e7b4",
@@ -125,16 +125,16 @@
       "bytes": 135285
     },
     "runtime/68-usage-analytics.js": {
-      "sha256": "54039fe5d28a54e8272eb754ebc22f7f5d8509a45916a21680653a6e0be7ced3",
-      "bytes": 86413
+      "sha256": "65c789435a63a33a8ba79d7cca2536464a8f095855823dc0e16cb275bd527d47",
+      "bytes": 88375
     },
     "runtime/70-prompt-suggestions.js": {
       "sha256": "6eb2e72820675b475aa1324f160a88984861aaa387e5bb1137d7364c919c8e26",
       "bytes": 77661
     },
     "runtime/75-settings-ui.js": {
-      "sha256": "7010817a58fd1609078f77edcd019057fd200d609c2f3b1b2ad0ee79e1add655",
-      "bytes": 164465
+      "sha256": "490040cc0a529bc7020dbb862a90d3b255565385e940e34cd446cc06b0c4b2be",
+      "bytes": 165038
     },
     "runtime/90-tail.js": {
       "sha256": "9b950518cf50d9361b1641bdb6195fb78114931f4a82bf262122babda458a13c",
