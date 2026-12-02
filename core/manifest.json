@@ -5,8 +5,8 @@
   "fullMetricsNodeVersion": "22.13.0",
   "files": {
     "daemon.mjs": {
-      "sha256": "4fd63b44aa383b12af3a4ca77089d41374186693a29a3abdcb3b5bd33ed570d5",
-      "bytes": 7238
+      "sha256": "196fe17e51bea1c7b635a2c160bcf6a595c4612ebfdbb0c0005a7046b74eb958",
+      "bytes": 7708
     },
     "daemon/activity-previews.mjs": {
       "sha256": "f05aed969209418b42c72b8e8ddebb9006b4376f3e358192df613719a1285e30",
@@ -61,8 +61,8 @@
       "bytes": 15871
     },
     "daemon/usage-analytics.mjs": {
-      "sha256": "02427baf5250133e4407c8b4b14e5db2f6b573eb4c05bedcc8654a3d4b9f560f",
-      "bytes": 45676
+      "sha256": "7c50ed4be3f8eca11fcc19b608aea872676ac25e2cc39ad92c4e39536effcb5f",
+      "bytes": 51220
     },
     "i18n.json": {
       "sha256": "eb7c8a97d24cce5f160f15fc619927a2b0ebf19dbeb4ae27feff9e1e0d8efd1c",
@@ -77,8 +77,8 @@
       "bytes": 13514
     },
     "installer/features.mjs": {
-      "sha256": "71167c80328834a589953899c9dce96d2b7355cbb2e2b147118bb71d15797421",
-      "bytes": 7941
+      "sha256": "9bf5042e8f4068a76f071371261b7a2a53f7ee30968f1e89897e04e541c20054",
+      "bytes": 8067
     },
     "installer/manifest.mjs": {
       "sha256": "4001613efc367581f47aa39e7080f39466810a38aff58c373eb654e54da5a651",
@@ -125,16 +125,16 @@
       "bytes": 94647
     },
     "runtime/68-usage-analytics.js": {
-      "sha256": "ca9a90fc2dec3452fb1500826441dbb8d78ff666cf49a293c305aea5cdfa0bff",
-      "bytes": 75141
+      "sha256": "e7de9c3f04b657f99122b75df406a1c1dcdb1d49c2244feb1690ced3f582c8f7",
+      "bytes": 80039
     },
     "runtime/70-prompt-suggestions.js": {
       "sha256": "3c79b0f052fb910e48032839b136f50921e433cc334573dba0000ac6eee5e75e",
       "bytes": 46575
     },
     "runtime/75-settings-ui.js": {
-      "sha256": "7a0f7d54e007e737950a272f469ec6fdf26fc263890b0ca1730ca366e330bc6b",
-      "bytes": 148951
+      "sha256": "9029b625e58852f47d9635fc74f8a4b3c2403feb46816812cca0bd3c6b5deee8",
+      "bytes": 149369
     },
     "runtime/90-tail.js": {
       "sha256": "9b950518cf50d9361b1641bdb6195fb78114931f4a82bf262122babda458a13c",
@@ -173,8 +173,8 @@
       "bytes": 2817
     },
     "styles/42-usage-analytics.css": {
-      "sha256": "97a1ae2f0765d819338f32df321e12931884edc653c8abba9c48420e6e430b82",
-      "bytes": 31745
+      "sha256": "b2b18ef53c97b8ca7df4fc8e3bd9e2acdf0011c44977b36b3fa223a78b8a8c60",
+      "bytes": 32446
     },
     "styles/45-settings-ui.css": {
       "sha256": "4ebba65c612d9e0828abd4c1547f27e73560b8842d1d47defd7c4cefbee2ef58",
