@@ -5,20 +5,24 @@
   "fullMetricsNodeVersion": "22.13.0",
   "files": {
     "daemon.mjs": {
-      "sha256": "948fea67a98260bc83075f1e844e058b2e1a1292d027b770082c62386115b341",
-      "bytes": 6595
+      "sha256": "4fd63b44aa383b12af3a4ca77089d41374186693a29a3abdcb3b5bd33ed570d5",
+      "bytes": 7238
     },
     "daemon/activity-previews.mjs": {
       "sha256": "f05aed969209418b42c72b8e8ddebb9006b4376f3e358192df613719a1285e30",
       "bytes": 10497
     },
     "daemon/cdp-bridge.mjs": {
-      "sha256": "7530cee9e2a1ecf5159d9a52e1cafd125f10479836bd71e5ba17aeb1e2bf4183",
-      "bytes": 71163
+      "sha256": "d301ed0ff7dffa7d6e902cc1d8ac9e0584bc836c24468b9edd1828ee62ddb31f",
+      "bytes": 73826
     },
     "daemon/cdp-relaunch.mjs": {
       "sha256": "a26fbdc61ea7ec95871e1d7ce1b25b78c3ecfcdbcc677cadbd3d59108897d8e3",
       "bytes": 17032
+    },
+    "daemon/fx-rates.mjs": {
+      "sha256": "3fe50e29bd7ff85f09b25c35f7fe3e885b11cfaae57499a2e084940b6c75de80",
+      "bytes": 8819
     },
     "daemon/ls-log.mjs": {
       "sha256": "bc81e76d861392490903eede432ecc64913acb8617835cc7aa01b74fb0509834",
@@ -41,8 +45,8 @@
       "bytes": 7745
     },
     "daemon/sqlite-metrics.mjs": {
-      "sha256": "c63c2257c82f1f46dadf0b7400e39dc85f1ffee185d9326656b28ce9029dd881",
-      "bytes": 33213
+      "sha256": "12680b844ee28903838a4f6214c7e8f51485fe64387f2aa6f5ec402d54d7cedb",
+      "bytes": 33634
     },
     "daemon/ssh-remote.mjs": {
       "sha256": "4a24219f2fc4a5c3fa192fcd0f01f6e2c0d6b00e4fe968d2cde882cfbc27a72f",
@@ -73,8 +77,8 @@
       "bytes": 13514
     },
     "installer/features.mjs": {
-      "sha256": "d860d1519ffb13ff7136c7789383a8ce9fbe7c48633c064988fa1a41cbed6660",
-      "bytes": 7877
+      "sha256": "71167c80328834a589953899c9dce96d2b7355cbb2e2b147118bb71d15797421",
+      "bytes": 7941
     },
     "installer/manifest.mjs": {
       "sha256": "4001613efc367581f47aa39e7080f39466810a38aff58c373eb654e54da5a651",
@@ -129,8 +133,8 @@
       "bytes": 46575
     },
     "runtime/75-settings-ui.js": {
-      "sha256": "eee63d3a6330f1747c015630d97e8da51affb0486d9dc5f48e26d3887ae58bf0",
-      "bytes": 145453
+      "sha256": "7a0f7d54e007e737950a272f469ec6fdf26fc263890b0ca1730ca366e330bc6b",
+      "bytes": 148951
     },
     "runtime/90-tail.js": {
       "sha256": "9b950518cf50d9361b1641bdb6195fb78114931f4a82bf262122babda458a13c",
