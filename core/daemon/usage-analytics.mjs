@@ -478,6 +478,8 @@ function summarize(entries, opts, sqliteAvailable, scanStats, costOpts = {}) {
     cacheReadCostUsd: 0,
     cacheWriteCostUsd: 0,
     outputCostUsd: 0,
+    respCostUsd: 0,
+    thinkCostUsd: 0,
     cacheSavedUsd: 0,
     pricedCalls: 0,
     unpricedCalls: 0
@@ -673,11 +675,17 @@ function summarize(entries, opts, sqliteAvailable, scanStats, costOpts = {}) {
         continue;
       }
 
+      const reqOutTok = Math.max(0, req.outTok || 0);
+      const reqThinkTok = Math.min(Math.max(0, req.thinkTok || 0), reqOutTok);
+      const reqThinkUsd = reqOutTok > 0 ? reqCost.outputUsd * (reqThinkTok / reqOutTok) : 0;
+      const reqRespUsd = reqCost.outputUsd - reqThinkUsd;
       costTotals.totalCostUsd += reqCost.totalUsd;
       costTotals.inputCostUsd += reqCost.inputUsd;
       costTotals.cacheReadCostUsd += reqCost.cacheReadUsd;
       costTotals.cacheWriteCostUsd += reqCost.cacheWriteUsd;
       costTotals.outputCostUsd += reqCost.outputUsd;
+      costTotals.respCostUsd += reqRespUsd;
+      costTotals.thinkCostUsd += reqThinkUsd;
       costTotals.cacheSavedUsd += reqCost.cacheSavedUsd;
       if (reqCost.priced) costTotals.pricedCalls += 1;
       else costTotals.unpricedCalls += 1;
@@ -838,9 +846,6 @@ function summarize(entries, opts, sqliteAvailable, scanStats, costOpts = {}) {
   const distTotalCostUsd = costTotals.totalCostUsd;
   const thinkingTok = Math.min(totals.thinkTok, totals.outTok);
   const responseTok = Math.max(0, totals.outTok - thinkingTok);
-  const outPartsTotal = responseTok + thinkingTok;
-  const respCostUsd = outPartsTotal > 0 ? costTotals.outputCostUsd * (responseTok / outPartsTotal) : 0;
-  const thinkCostUsd = outPartsTotal > 0 ? costTotals.outputCostUsd * (thinkingTok / outPartsTotal) : 0;
   const tokPartsTotal = totals.cacheRead + totals.cacheWrite + totals.inTok + responseTok + thinkingTok;
   const distributions = {
     model: rankDistribution(distModel, distTotalTok, distTotalCalls, 4, distTotalCostUsd),
@@ -850,8 +855,8 @@ function summarize(entries, opts, sqliteAvailable, scanStats, costOpts = {}) {
       ['cacheRead', totals.cacheRead, costTotals.cacheReadCostUsd],
       ['cacheWrite', totals.cacheWrite, costTotals.cacheWriteCostUsd],
       ['inTok', totals.inTok, costTotals.inputCostUsd],
-      ['respTok', responseTok, respCostUsd],
-      ['thinkTok', thinkingTok, thinkCostUsd]
+      ['respTok', responseTok, costTotals.respCostUsd],
+      ['thinkTok', thinkingTok, costTotals.thinkCostUsd]
     ].filter(([, v]) => v > 0).map(([key, totalTok, costVal]) => ({
       key,
       label: key,

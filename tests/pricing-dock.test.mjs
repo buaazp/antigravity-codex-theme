@@ -1621,3 +1621,86 @@ test('68-usage-analytics shows Built-in subtitle on fallback pricing and renders
   assert.ok(root.innerHTML.includes('ag-ua-ch--has-sub'));
   pane.destroy();
 });
+
+test('usage-analytics tokenType distribution attributes output cost per request before aggregating across models', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-token-type-cost-'));
+  try {
+    const nowMs = Date.parse('2026-12-02T12:00:00.000Z');
+    const cid = '44444444-5555-6666-7777-888888888888';
+    const dbPath = path.join(tmpDir, `${cid}.db`);
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB, error_details BLOB);
+      CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB, size INTEGER DEFAULT 0);
+      CREATE TABLE trajectory_metadata_blob (data BLOB);
+    `);
+
+    const encVarint = (n) => {
+      const out = [];
+      let v = BigInt(n);
+      while (v >= 0x80n) {
+        out.push(Number((v & 0x7fn) | 0x80n));
+        v >>= 7n;
+      }
+      out.push(Number(v));
+      return Buffer.from(out);
+    };
+    const encFieldVarint = (field, val) => Buffer.concat([encVarint((field << 3) | 0), encVarint(val)]);
+    const encFieldBytes = (field, bufOrStr) => {
+      const buf = Buffer.isBuffer(bufOrStr) ? bufOrStr : Buffer.from(String(bufOrStr), 'utf8');
+      return Buffer.concat([encVarint((field << 3) | 2), encVarint(buf.length), buf]);
+    };
+
+    const stepMeta = encFieldBytes(1, encFieldVarint(1, Math.floor(nowMs / 1000)));
+    db.prepare('INSERT INTO trajectory_metadata_blob (data) VALUES (?)').run(
+      encFieldBytes(2, encFieldVarint(1, Math.floor(nowMs / 1000)))
+    );
+    db.prepare('INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)').run(0, 14, 3, stepMeta);
+    db.prepare('INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)').run(1, 15, 3, stepMeta);
+    db.prepare('INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)').run(2, 15, 3, stepMeta);
+
+    // Neon ($15/1M output): 1M thinking tokens -> $15
+    const neonUsage = Buffer.concat([
+      encFieldVarint(3, 1_000_000),
+      encFieldVarint(9, 1_000_000),
+      encFieldVarint(10, 0)
+    ]);
+    const neonChat = Buffer.concat([encFieldBytes(4, neonUsage), encFieldBytes(19, 'google/gemini-4-neon')]);
+    db.prepare('INSERT INTO gen_metadata (idx, data, size) VALUES (?, ?, 0)').run(
+      0,
+      Buffer.concat([encFieldBytes(1, neonChat), encFieldBytes(2, encVarint(1))])
+    );
+
+    // Hydrogen ($7.50/1M output): 1M response tokens -> $7.50
+    const hydroUsage = Buffer.concat([
+      encFieldVarint(3, 1_000_000),
+      encFieldVarint(9, 0),
+      encFieldVarint(10, 1_000_000)
+    ]);
+    const hydroChat = Buffer.concat([encFieldBytes(4, hydroUsage), encFieldBytes(19, 'google/gemini-4-hydrogen')]);
+    db.prepare('INSERT INTO gen_metadata (idx, data, size) VALUES (?, ?, 0)').run(
+      1,
+      Buffer.concat([encFieldBytes(1, hydroChat), encFieldBytes(2, encVarint(2))])
+    );
+    db.close();
+
+    const uaReader = createUsageAnalyticsReader({
+      getDatabaseSync: () => DatabaseSync,
+      getConfig: () => ({ pricingCurrency: 'USD', modules: { pricing: true } })
+    });
+
+    for (const queryOpts of [{ nowMs, days: 7 }, { nowMs, range: 'today' }]) {
+      const res = await uaReader.getUsageAnalytics(tmpDir, queryOpts);
+      assert.equal(res.kpis.totalCostUsd, 22.5);
+      const byKey = Object.fromEntries(res.distributions.tokenType.map((item) => [item.key, item]));
+      assert.equal(byKey.thinkTok.totalTok, 1_000_000);
+      assert.equal(byKey.thinkTok.costUsd, 15);
+      assert.ok(Math.abs(byKey.thinkTok.shareCost - (15 / 22.5) * 100) < 1e-6);
+      assert.equal(byKey.respTok.totalTok, 1_000_000);
+      assert.equal(byKey.respTok.costUsd, 7.5);
+      assert.ok(Math.abs(byKey.respTok.shareCost - (7.5 / 22.5) * 100) < 1e-6);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
