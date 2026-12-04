@@ -13,8 +13,8 @@
       "bytes": 10497
     },
     "daemon/cdp-bridge.mjs": {
-      "sha256": "3227972e75608ba09ceca0b10931b2e9bc11a960ef1bffd43dc2137b02ed52ff",
-      "bytes": 87127
+      "sha256": "55ef07879933ce7151bda833430abf3b6fe3361d4846cf0c97eee5dee95dea1e",
+      "bytes": 87078
     },
     "daemon/cdp-relaunch.mjs": {
       "sha256": "b1b1b4947bc0a4a9b88ecb0712e9f7a1fdc6ad546da994a571f1dfcf3be6d638",
@@ -125,8 +125,8 @@
       "bytes": 135285
     },
     "runtime/68-usage-analytics.js": {
-      "sha256": "4a0e4044ee19dd2981040c85040ff069ce756f5110479d1888f890d52ed24d62",
-      "bytes": 89646
+      "sha256": "df89b5929933af3aa85d4e3b4e8f745cd3f9798f3069df37b5c147d1506adeb5",
+      "bytes": 89651
     },
     "runtime/70-prompt-suggestions.js": {
       "sha256": "6eb2e72820675b475aa1324f160a88984861aaa387e5bb1137d7364c919c8e26",

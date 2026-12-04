@@ -1002,7 +1002,6 @@ export function createCdpManager({
             if (checkRes?.result?.result?.value !== true) {
               await inject();
               await syncMetricsForSession(true);
-              await syncMetricsForSession(true);
               await syncUsageSummary(true);
               return true;
             }

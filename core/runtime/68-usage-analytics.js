@@ -78,7 +78,7 @@
     };
   }
 
-  function createUsageAnalyticsPane({ root, request, isZhUi, openChat, sshHosts, isVisible, setCurrency = null }) {
+  function createUsageAnalyticsPane({ root, request, isZhUi, openChat, sshHosts = [], isVisible, setCurrency = null }) {
     const t = (en, zh) => isZhUi() ? zh : en;
     const locale = () => isZhUi() ? 'zh-CN' : 'en-US';
     const esc = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => ({
