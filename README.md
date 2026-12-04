@@ -14,7 +14,7 @@
 </p>
 
 <p>
-  不修改安装包，通过本地 CDP 实时注入，覆盖 44 个独立模块与 245 项单元测试。<br>
+  不修改安装包，通过本地 CDP 实时注入，覆盖 44 个独立模块与 211 项单元测试。<br>
   支持 <code>--only</code> 按需安装、设置面板内一键热更新与 <code>user/</code> 个人配置热重载。
 </p>
 
@@ -118,7 +118,7 @@ node install.mjs install --only i18n,metrics
 | `node --disable-warning=ExperimentalWarning install.mjs doctor` | 检查 Node 版本、CDP 状态、`core/manifest.json` 哈希及页面挂载状态 |
 | `node --disable-warning=ExperimentalWarning install.mjs verify [--safe-mode]` | 单次注入并校验；`--safe-mode` 跳过 `user/` 自定义脚本以便排障 |
 | `node install.mjs rollback` / `uninstall` | 回滚至上一份 `core/` 备份 / 停止服务并还原英文界面与原生样式 |
-| `npm run check` / `npm test` | 校验全部 `.mjs` 与拼接后的前端脚本语法，运行 245 项 `node:test` 单元测试 |
+| `npm run check` / `npm test` | 校验全部 `.mjs` 与拼接后的前端脚本语法，运行 211 项 `node:test` 单元测试 |
 
 </details>
 
@@ -256,7 +256,7 @@ node install.mjs install --only i18n,metrics
 </details>
 
 <details>
-<summary>展开：源码模块结构（core/ 44 模块与 245 项单元测试）与本地构建</summary>
+<summary>展开：源码模块结构（core/ 44 模块与 211 项单元测试）与本地构建</summary>
 
 | 定制方向 | 对应文件 |
 | :--- | :--- |
@@ -280,7 +280,7 @@ node install.mjs build-manifest && npm run check && npm test && node install.mjs
 antigravity-codex-theme/
 ├── assets/         # README 展示图
 ├── core/           # daemon/ · runtime/ · styles/ · installer/ · daemon.mjs · shared.mjs · i18n.json · manifest.json
-├── tests/          # 245 项 node:test 单元测试
+├── tests/          # 211 项 node:test 单元测试
 ├── user/           # 个人配置与热重载目录
 ├── install.mjs     # 安装、更新、重启与运维 CLI
 ├── SKILL.md        # AI Agent 操作指南
@@ -315,4 +315,4 @@ antigravity-codex-theme/
 
 `antigravity-codex-theme` brings Codex light & dark themes, custom local fonts (local font discovery for global or split UI / Chat / Code scopes), Chinese UI / Swarm Board / Electron native context menu localization (`2,300+` entries), and `5h`/`7d` model quota display (independent sidebar and panel toggles, 6×6 styles, paused `5h` display, and single-click jump to analytics) to Google Antigravity (`2.30.x` – `2.38.0+`) without modifying the application bundle.
 
-It also includes an embedded **Settings → Codex Theme** panel with live self-updates, multi-pane live session telemetry (adaptive wrapping, full-width `dock` status bar, split-screen tracking, and optional read-only SSH Remote), plus optional **Model Pricing & Cost Tracking** (opt-in `modules.pricing` master switch with OpenRouter pricing catalog + keyless USD/CNY FX sync, offline fallbacks, and zero outbound requests when disabled), **Usage & Analytics** (usage for the local machine or a configured SSH host, trend & `tok/s` speed charts, 7×24 / 26w heatmaps, breakdown charts, paginated per-request logs, and integrated cost views), **Sidebar Activity View** (`Opt+Cmd+U` / `Ctrl+Alt+U`), and **Prompt Suggestions**. Built as 44 modules with 245 `node:test` unit tests (Node.js `>= 22.13.0`, macOS / Windows / Linux, MIT License).
+It also includes an embedded **Settings → Codex Theme** panel with live self-updates, multi-pane live session telemetry (adaptive wrapping, full-width `dock` status bar, split-screen tracking, and optional read-only SSH Remote), plus optional **Model Pricing & Cost Tracking** (opt-in `modules.pricing` master switch with OpenRouter pricing catalog + keyless USD/CNY FX sync, offline fallbacks, and zero outbound requests when disabled), **Usage & Analytics** (usage for the local machine or a configured SSH host, trend & `tok/s` speed charts, 7×24 / 26w heatmaps, breakdown charts, paginated per-request logs, and integrated cost views), **Sidebar Activity View** (`Opt+Cmd+U` / `Ctrl+Alt+U`), and **Prompt Suggestions**. Built as 44 modules with 211 `node:test` unit tests (Node.js `>= 22.13.0`, macOS / Windows / Linux, MIT License).
