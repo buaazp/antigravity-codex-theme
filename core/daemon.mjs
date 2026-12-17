@@ -77,6 +77,7 @@ const promptSuggester = promptSuggestMod
   ? promptSuggestMod.createPromptSuggestionEngine({
       getConfig: () => bundleCtrl.getState().activeConfig,
       getConversationsDirs: () => [path.join(os.homedir(), '.gemini', 'antigravity-cli', 'conversations')],
+      getBrainDirs: () => [path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain')],
       getDatabaseSync: () => DatabaseSync,
       runOnce: cliOpts.runOnce
     })

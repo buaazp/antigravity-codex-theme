@@ -1,12 +1,12 @@
 {
   "name": "antigravity-codex-theme",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "minNodeVersion": "22.13.0",
   "fullMetricsNodeVersion": "22.13.0",
   "files": {
     "daemon.mjs": {
-      "sha256": "8c3108e8e33fd7c2ef6336079e7bfca9ee1b90e4ba20b1770e0034eb0fe713dc",
-      "bytes": 6403
+      "sha256": "b207c16c4a57764cc28349b15897264750b214637ac998019ccf2f49efdf9fb1",
+      "bytes": 6495
     },
     "daemon/activity-previews.mjs": {
       "sha256": "f05aed969209418b42c72b8e8ddebb9006b4376f3e358192df613719a1285e30",
@@ -25,12 +25,12 @@
       "bytes": 2218
     },
     "daemon/paths.mjs": {
-      "sha256": "74463acbfc5bc07d21a41cb40bb2a76f3add92ecb198538365646c25b4a397c7",
+      "sha256": "52398f2137e6477daf93e5e54fc2ab68529f335cc29fce010e9f391e7c35df5f",
       "bytes": 29017
     },
     "daemon/prompt-suggest.mjs": {
-      "sha256": "1151e27b35f222ca647986d18430cddc952b6c19ba97ccd81d2ae0a199110102",
-      "bytes": 63316
+      "sha256": "7bfceff33a354c0cb52652224a3abc030ff60c5b6304f49703cef3fad3b58f57",
+      "bytes": 72306
     },
     "daemon/protobuf.mjs": {
       "sha256": "b8424744ae867c6265c649d731572e9334e8d053840f0c99a94167a29019baa1",
@@ -61,7 +61,7 @@
       "bytes": 168058
     },
     "installer/cdp-launch.mjs": {
-      "sha256": "f4274ac600bf9bf807c1386c258e89db4fc1729a5474a36d9e6b9bd4bafa650a",
+      "sha256": "0eb6ecc59944c17ee34783ec35829f1e76abe6a9edf832460bccd24bb6f1d8e2",
       "bytes": 28826
     },
     "installer/env.mjs": {
@@ -81,7 +81,7 @@
       "bytes": 27292
     },
     "runtime/00-head.js": {
-      "sha256": "577a14cb41baf63f46e3f31d3126eb494d7bf7b7ecc5a8607d8bddb695ee9532",
+      "sha256": "75082d7223e91cba67b11e25f3ba5358b9fc1b9fd0feba8fd0332caf0bf1bcfc",
       "bytes": 21179
     },
     "runtime/10-guards.js": {

@@ -12,9 +12,11 @@ import {
   PROMPT_SUGGEST_SYSTEM_INSTRUCTION,
   buildPromptSuggestionPrompt,
   cleanAgyConversation,
+  cleanOrphanedPromptSuggestBrains,
   cleanOrphanedPromptSuggestDbs,
   cleanPromptSuggestionText,
   createPromptSuggestionEngine,
+  ensurePromptSuggestWorkDir,
   formatShellCommand,
   isTransientStartupNetworkError
 } from '../core/daemon/prompt-suggest.mjs';
@@ -999,24 +1001,28 @@ test('Windows .cmd/.bat shell spawn passes private temp settings file path (quot
     spawnedCmd[0].finishExit(0, 'SIGTERM');
     assert.equal(fs.existsSync(settingsDir), false, 'temp settings dir must be removed after child exit');
 
-    // 2) Synchronous spawnImpl throw -> zero leaked temp dirs
+    // 2) Synchronous spawnImpl throw -> zero leaked temp settings dirs (dedicated empty workdir stays isolated)
     const throwTmp = path.join(baseTmp, 'plain');
     fs.mkdirSync(throwTmp, { recursive: true });
+    const listSettingsDirs = (dir) => fs.readdirSync(dir).filter((name) => name.startsWith('ag-agy-settings-'));
+    const throwWorkDir = path.join(throwTmp, 'ag-codex-prompt-suggest');
     const throwEngine = createPromptSuggestionEngine({
       platform: 'win32',
       tmpDir: throwTmp,
       getConfig: () => ({ enabled: true, modules: { promptSuggestions: true } }),
       resolveBin: () => 'C:\\Users\\demo\\agy.bat',
-      spawnImpl: (_bin, args) => {
+      spawnImpl: (_bin, args, opts) => {
         const idx = args.indexOf('--settings');
         assert.equal(args[idx + 1].startsWith('"'), false, 'plain path without spaces should remain unquoted');
+        assert.equal(opts.cwd, throwWorkDir);
         throw new Error('boom');
       }
     });
     throwEngine.syncState({ eagerStart: true });
-    assert.deepEqual(fs.readdirSync(throwTmp), [], 'sync spawn failure must clean up temp settings dir');
+    assert.deepEqual(listSettingsDirs(throwTmp), [], 'sync spawn failure must clean up temp settings dir');
+    assert.deepEqual(fs.readdirSync(throwWorkDir), [], 'dedicated workdir must stay empty');
 
-    // 3) Async ENOENT error (pid undefined, no exit event) -> zero leaked temp dirs
+    // 3) Async ENOENT error (pid undefined, no exit event) -> zero leaked temp settings dirs
     const enoentSpawned = [];
     const enoentEngine = createPromptSuggestionEngine({
       platform: 'win32',
@@ -1030,11 +1036,11 @@ test('Windows .cmd/.bat shell spawn passes private temp settings file path (quot
       }
     });
     enoentEngine.syncState({ eagerStart: true });
-    assert.equal(fs.readdirSync(throwTmp).length, 1);
+    assert.equal(listSettingsDirs(throwTmp).length, 1);
     enoentSpawned[0].emit('error', Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
-    assert.deepEqual(fs.readdirSync(throwTmp), [], 'async ENOENT error must clean up temp settings dir');
+    assert.deepEqual(listSettingsDirs(throwTmp), [], 'async ENOENT error must clean up temp settings dir');
 
-    // 4) Windows agy.exe (!useShell) keeps inline JSON verbatim and creates no temp dir
+    // 4) Windows agy.exe (!useShell) keeps inline JSON verbatim and creates no temp settings dir
     const exeSpawned = [];
     const exeEngine = createPromptSuggestionEngine({
       platform: 'win32',
@@ -1049,8 +1055,10 @@ test('Windows .cmd/.bat shell spawn passes private temp settings file path (quot
     });
     exeEngine.syncState({ eagerStart: true });
     assert.equal(exeSpawned[0].spawnOpts.shell, false);
+    assert.equal(exeSpawned[0].spawnOpts.cwd, throwWorkDir);
     assert.equal(exeSpawned[0].args[exeSpawned[0].args.indexOf('--settings') + 1], expectedJson);
-    assert.deepEqual(fs.readdirSync(throwTmp), [], 'agy.exe must not write temp settings files');
+    assert.deepEqual(listSettingsDirs(throwTmp), [], 'agy.exe must not write temp settings files');
+    assert.deepEqual(fs.readdirSync(throwWorkDir), [], 'dedicated workdir must stay empty');
     exeEngine.stop();
     exeSpawned[0].finishExit(0, 'SIGTERM');
   } finally {
@@ -1560,4 +1568,272 @@ test('prompt-suggest worker stdout preserves multi-byte UTF-8 characters split a
     engine.stop();
     child?.finishExit(0, null);
   }
+});
+
+test('ensurePromptSuggestWorkDir isolates agy cwd across all 4 call sites with Linux UID scoping and symlink/owner guards', async (t) => {
+  const { DatabaseSync, conversationsDir, now, writeDb } = await orphanDbFixture(t);
+  const rootTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-workdir-test-'));
+  t.after(() => fs.rmSync(rootTmp, { recursive: true, force: true }));
+
+  // 1) macOS/Windows use ag-codex-prompt-suggest; Linux scopes by UID to avoid /tmp multi-user clashes
+  const darwinDir = ensurePromptSuggestWorkDir({ tmpDir: rootTmp, platform: 'darwin' });
+  assert.equal(darwinDir, path.join(rootTmp, 'ag-codex-prompt-suggest'));
+  assert.equal(fs.statSync(darwinDir).isDirectory(), true);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(darwinDir).mode & 0o777, 0o700);
+  }
+  const linuxDir = ensurePromptSuggestWorkDir({ tmpDir: rootTmp, platform: 'linux', uid: 1001 });
+  assert.equal(linuxDir, path.join(rootTmp, 'ag-codex-prompt-suggest-1001'));
+  assert.equal(fs.statSync(linuxDir).isDirectory(), true);
+
+  // 2) Pure win32 path join + safety fallbacks: symlink, wrong owner, EACCES; TypeError from broken mock propagates
+  const createdWin = [];
+  const winMockFs = {
+    lstatSync: () => undefined,
+    mkdirSync: (p, opts) => createdWin.push({ p, opts })
+  };
+  assert.equal(
+    ensurePromptSuggestWorkDir({ tmpDir: 'C:\\Temp', platform: 'win32', fsImpl: winMockFs, pathImpl: path.win32 }),
+    'C:\\Temp\\ag-codex-prompt-suggest'
+  );
+  assert.equal(createdWin[0].p, 'C:\\Temp\\ag-codex-prompt-suggest');
+
+  const symlinkFs = {
+    lstatSync: () => ({ isSymbolicLink: () => true, isDirectory: () => true, uid: 1001 }),
+    mkdirSync: () => { throw new Error('should not mkdir'); }
+  };
+  assert.equal(ensurePromptSuggestWorkDir({ tmpDir: '/tmp', platform: 'linux', uid: 1001, fsImpl: symlinkFs, pathImpl: path.posix }), '/tmp');
+
+  const wrongOwnerFs = {
+    lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true, uid: 9999 }),
+    mkdirSync: () => { throw new Error('should not mkdir'); }
+  };
+  assert.equal(ensurePromptSuggestWorkDir({ tmpDir: '/tmp', platform: 'linux', uid: 1001, fsImpl: wrongOwnerFs, pathImpl: path.posix }), '/tmp');
+
+  const eaccesFs = {
+    lstatSync: () => undefined,
+    mkdirSync: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }
+  };
+  assert.equal(ensurePromptSuggestWorkDir({ tmpDir: '/tmp', platform: 'darwin', fsImpl: eaccesFs, pathImpl: path.posix }), '/tmp');
+  assert.throws(() => ensurePromptSuggestWorkDir({ tmpDir: '/tmp', platform: 'darwin', fsImpl: {} }), TypeError);
+
+  // 3) All 4 agy call sites (worker, models, cleanAgyConversation, cleanOrphanedPromptSuggestDbs) use the isolated empty workDir
+  const siteTmp = path.join(rootTmp, 'sites');
+  fs.mkdirSync(siteTmp, { recursive: true });
+  const expectedWorkDir = path.join(siteTmp, 'ag-codex-prompt-suggest');
+  const cwds = {};
+
+  let cleanerChild;
+  let cleanerDoneCount = 0;
+  assert.equal(
+    cleanAgyConversation('/usr/local/bin/agy', UUID_A, {
+      platform: 'darwin',
+      tmpDir: siteTmp,
+      timeoutMs: 0,
+      onDone: () => { cleanerDoneCount += 1; },
+      spawnImpl: (bin, args, opts) => {
+        cwds.cleanOne = opts.cwd;
+        return (cleanerChild = createMockChild(bin, args, opts, { pid: 4101 }));
+      }
+    }),
+    true
+  );
+  assert.equal(cleanerDoneCount, 0);
+  cleanerChild.finishExit(0, null);
+  assert.equal(cleanerDoneCount, 1);
+
+  writeDb(UUID_B);
+  await cleanOrphanedPromptSuggestDbs({
+    conversationsDir,
+    getDatabaseSync: () => DatabaseSync,
+    agyBin: '/usr/local/bin/agy',
+    platform: 'darwin',
+    tmpDir: siteTmp,
+    now,
+    execFileImpl: async (_bin, args, opts) => {
+      cwds.cleanBatch = opts.cwd;
+      for (const cid of args.slice(3)) {
+        fs.rmSync(path.join(conversationsDir, `${cid}.db`), { force: true });
+      }
+      return { stdout: '', stderr: '' };
+    }
+  });
+
+  let workerChild;
+  const engine = createPromptSuggestionEngine({
+    platform: 'darwin',
+    tmpDir: siteTmp,
+    getConfig: () => ({ enabled: true, modules: { promptSuggestions: true } }),
+    resolveBin: () => '/usr/local/bin/agy',
+    spawnImpl: (bin, args, opts) => {
+      cwds.worker = opts.cwd;
+      return (workerChild = createMockChild(bin, args, opts, { pid: 4102 }));
+    },
+    execFileImpl: async (_bin, _args, opts) => {
+      cwds.models = opts.cwd;
+      return { stdout: 'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n', stderr: '' };
+    }
+  });
+  try {
+    engine.syncState({ eagerStart: true });
+    await engine.listModels({ force: true });
+  } finally {
+    engine.stop();
+    workerChild?.finishExit(0, 'SIGTERM');
+  }
+
+  assert.deepEqual(cwds, {
+    cleanOne: expectedWorkDir,
+    cleanBatch: expectedWorkDir,
+    worker: expectedWorkDir,
+    models: expectedWorkDir
+  });
+  assert.deepEqual(fs.readdirSync(expectedWorkDir), []);
+});
+
+test('cleanOrphanedPromptSuggestBrains and engine retirement sweep prompt-suggest brain dirs without touching user sessions', async (t) => {
+  const { DatabaseSync, conversationsDir, now, age, header, writeDb } = await orphanDbFixture(t);
+  const cliRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-brain-sweep-'));
+  t.after(() => fs.rmSync(cliRoot, { recursive: true, force: true }));
+  const convDir = path.join(cliRoot, 'conversations');
+  const brainDir = path.join(cliRoot, 'brain');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(brainDir, { recursive: true });
+
+  const writeBrain = (cid, { line = null, ageMs = 120_000, trAgeMs = ageMs } = {}) => {
+    const dir = path.join(brainDir, cid);
+    const logDir = path.join(dir, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    if (line !== null) {
+      const tr = path.join(logDir, 'transcript.jsonl');
+      fs.writeFileSync(tr, line, 'utf8');
+      age(tr, trAgeMs);
+    }
+    age(dir, ageMs);
+    return dir;
+  };
+  const makePromptLine = (text, type = 'USER_INPUT') =>
+    JSON.stringify({ step_index: 0, type, content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>` }) + '\n';
+
+  const orphanCur = writeBrain(UUID_A, { line: makePromptLine(header) });
+  const orphanHist = writeBrain(UUID_B.toUpperCase(), { line: makePromptLine('你是一个聊天输入框的「下一句用户消息预测器」') });
+  const ordinary = writeBrain(UUID_C, { line: makePromptLine('帮我排查一下构建失败原因') });
+  const noTranscript = writeBrain('11111111-1111-4111-8111-111111111111', { line: null });
+  const activeDbCid = '22222222-2222-4222-8222-222222222222';
+  const withDb = writeBrain(activeDbCid, { line: makePromptLine(header) });
+  fs.writeFileSync(path.join(convDir, `${activeDbCid}.db`), 'placeholder');
+  const excludedCid = '33333333-3333-4333-8333-333333333333';
+  const excluded = writeBrain(excludedCid, { line: makePromptLine(header) });
+  const recent = writeBrain('44444444-4444-4444-8444-444444444444', { line: makePromptLine(header), trAgeMs: 1000 });
+  const oversized = writeBrain('55555555-5555-4555-8555-555555555555', {
+    line: JSON.stringify({ type: 'USER_INPUT', content: `<USER_REQUEST>\n${header}${'a'.repeat(20000)}` }) + '\n'
+  });
+
+  const res = await cleanOrphanedPromptSuggestBrains({
+    brainDir,
+    conversationsDir: convDir,
+    excludeIds: new Set([excludedCid.toUpperCase()]),
+    now
+  });
+  assert.deepEqual(res, { scanned: 8, cleaned: 2, skipped: 6 });
+  assert.equal(fs.existsSync(orphanCur), false);
+  assert.equal(fs.existsSync(orphanHist), false);
+  for (const keep of [ordinary, noTranscript, withDb, excluded, recent, oversized]) {
+    assert.equal(fs.existsSync(keep), true, keep);
+  }
+
+  // Symlink guard & isCancelled & EBUSY error isolation
+  const realTarget = path.join(cliRoot, 'real-target');
+  fs.mkdirSync(realTarget, { recursive: true });
+  const symCid = '66666666-6666-4666-8666-666666666666';
+  const symPath = path.join(brainDir, symCid);
+  try { fs.symlinkSync(realTarget, symPath, 'dir'); } catch {}
+  const busyCid = '77777777-7777-4777-8777-777777777777';
+  const busyDir = writeBrain(busyCid, { line: makePromptLine(header) });
+  const busyRes = await cleanOrphanedPromptSuggestBrains({
+    brainDir,
+    conversationsDir: convDir,
+    excludeIds: new Set([excludedCid.toUpperCase()]),
+    now,
+    fsImpl: {
+      ...fs,
+      rmSync(target, opts) {
+        if (target === busyDir) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        return fs.rmSync(target, opts);
+      }
+    }
+  });
+  assert.equal(busyRes.cleaned, 0);
+  assert.equal(fs.existsSync(busyDir), true);
+  assert.equal(fs.existsSync(realTarget), true);
+
+  let cancelChecks = 0;
+  const cancelledRes = await cleanOrphanedPromptSuggestBrains({
+    brainDir,
+    conversationsDir: convDir,
+    excludeIds: new Set([excludedCid.toUpperCase()]),
+    yieldEvery: 1,
+    isCancelled: () => ++cancelChecks > 1,
+    now
+  });
+  assert.equal(cancelledRes.scanned, 1);
+  assert.equal(cancelledRes.cleaned, 0);
+  fs.rmSync(busyDir, { recursive: true, force: true });
+  try { fs.unlinkSync(symPath); } catch {}
+
+  // Engine startup sweep chains DB cleanup -> brain cleanup (cleaning newly-removed DB's brain too), and retirement removes live worker brain
+  const pairedConvDir = path.join(cliRoot, 'paired', 'conversations');
+  const pairedBrainDir = path.join(cliRoot, 'paired', 'brain');
+  fs.mkdirSync(pairedConvDir, { recursive: true });
+  fs.mkdirSync(pairedBrainDir, { recursive: true });
+  const dbSource = writeDb(UUID_A);
+  const pairedOrphanDb = path.join(pairedConvDir, `${UUID_A}.db`);
+  fs.copyFileSync(dbSource, pairedOrphanDb);
+  age(pairedOrphanDb);
+  const pairedOrphanBrain = path.join(pairedBrainDir, UUID_A);
+  fs.mkdirSync(path.join(pairedOrphanBrain, '.system_generated', 'logs'), { recursive: true });
+  const pairedTr = path.join(pairedOrphanBrain, '.system_generated', 'logs', 'transcript.jsonl');
+  fs.writeFileSync(pairedTr, makePromptLine(header), 'utf8');
+  age(pairedTr);
+  age(pairedOrphanBrain);
+
+  const liveCid = UUID_B;
+  const liveBrain = path.join(pairedBrainDir, liveCid);
+  fs.mkdirSync(path.join(liveBrain, '.system_generated', 'logs'), { recursive: true });
+  const liveTr = path.join(liveBrain, '.system_generated', 'logs', 'transcript.jsonl');
+  fs.writeFileSync(liveTr, makePromptLine(header), 'utf8');
+  age(liveTr);
+  age(liveBrain);
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let worker;
+  const cleanedCids = [];
+  const engine = createPromptSuggestionEngine({
+    platform: 'darwin',
+    tmpDir: cliRoot,
+    getConfig: () => ({ enabled: true, modules: { promptSuggestions: true } }),
+    resolveBin: () => '/usr/local/bin/agy',
+    spawnImpl: (...args) => (worker = createMockChild(...args)),
+    cleanConversationImpl: async (cid) => { cleanedCids.push(cid); },
+    getConversationsDirs: () => [pairedConvDir],
+    getBrainDirs: () => [pairedBrainDir],
+    getDatabaseSync: () => DatabaseSync,
+    orphanCleanupDelayMs: 15,
+    now
+  });
+  engine.syncState();
+  assert.equal(engine.warmup(), true);
+  warmWorker(worker, liveCid);
+  t.mock.timers.tick(15);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fs.existsSync(pairedOrphanDb), false, 'startup sweep removes orphan DB');
+  assert.equal(fs.existsSync(pairedOrphanBrain), false, 'startup sweep removes paired orphan brain right after DB cleanup');
+  assert.equal(fs.existsSync(liveBrain), true, 'startup sweep protects active worker brain');
+
+  engine.stop();
+  worker.finishExit(0, 'SIGTERM');
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(cleanedCids, [liveCid]);
+  assert.equal(fs.existsSync(liveBrain), false, 'retiring worker removes its own brain dir after conversation cleanup');
 });

@@ -28,6 +28,8 @@ const CACHE_LIMIT = 100;
 const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
 const SAFE_CONVERSATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORPHAN_PROMPT_SUGGEST_HEADER_RE = /^你是一个(?:无状态的)?聊天输入框(?:的)?「下一句(?:提示词|用户消息)预测器」/;
+const PROMPT_SUGGEST_WORKDIR_NAME = 'ag-codex-prompt-suggest';
+const MAX_BRAIN_TRANSCRIPT_PROBE_BYTES = 16384;
 
 export const PROMPT_SUGGEST_AGY_SETTINGS = Object.freeze({
   agentMode: '',
@@ -235,14 +237,11 @@ export function parseAgyModelsOutput(rawOutput, { includeOrchestrator = false } 
 
 export const PROMPT_SUGGEST_SYSTEM_INSTRUCTION = [
   '你是一个无状态的聊天输入框「下一句提示词预测器」（类似 Claude Code 的 Prompt Suggestions）。',
-  '本工作进程会按顺序接收来自完全不同项目、完全不同独立会话的预测请求，每条用户消息都只包含一个独立的 <independent_dialogue_snapshot> 对话快照。',
-  '请站在当前快照中「用户」的视角，预测用户下一步最可能、最自然想发出的那一句简短指令或追问。',
-  '严格遵守以下规则：',
-  '1. 【严格跨会话隔离】每条用户消息都是彼此完全隔离的独立快照。你必须彻底忽略本工作进程中之前所有轮次的对话内容、项目背景、文件路径、任务和预测结果，严禁将之前任何会话的内容带入当前预测。',
-  '2. 只输出预测的那一句话本身，不要任何前缀、引号、解释、编号、Markdown 标记或换行。',
-  '3. 保持与当前快照用户语言一致（中文控制在 4~28 字以内，英文控制在 3~14 词以内），具体且可直接执行。',
-  '4. 如果当前快照中的对话已经结束、助手回复已经是一个完整句号、或仅凭当前快照没有明显高把握的下一步动作，直接输出 NONE（严禁借用之前轮次的上下文硬编）。',
-  '5. 绝对不要调用任何工具，直接输出文本。'
+  '每条消息仅包含一个独立的 <independent_dialogue_snapshot> 对话快照；请彻底忽略本进程之前所有轮次的内容、路径与任务，严禁跨会话带入信息。',
+  '请站在快照中「用户」对 AI 下达指令的第一人称视角，预测用户下一步最自然、最具体的一句后续指令或拍板回复：',
+  '1. 【按任务推进预测】围绕快照中尚未完成的自然下一步预测（切勿重复助手刚执行完的动作）：如刚定位问题或给出方案待拍板、刚改完代码待测试或本地生效、刚验证通过待收尾或关联检查、或助手正等待用户确认选项；即便助手以陈述句结尾，只要存在明确高把握的下一步，就应给出具体指令。',
+  '2. 【宁缺毋滥与禁万金油】若闲聊致谢已收尾、独立问答已完整解答且无后续动作、或仅凭当前快照没有高把握的具体下一步，直接输出 NONE；若只能想到「继续」「好的」「谢谢」「还有其他问题吗」这类空洞套话，也直接输出 NONE。',
+  '3. 【用户口吻与纯文本格式】必须写成用户发给助手的话，严禁反串成助手口吻反问或提供服务（如「需要我帮你…吗？」）；只输出预测的那一句话本身，不要前缀、引号、解释、编号、Markdown 或换行，保持与当前快照用户语言一致（中文控制在 4~28 字以内，英文控制在 3~14 词以内），且绝对不要调用任何工具。'
 ].join('\n');
 
 function escapeSnapshotTagContent(text) {
@@ -272,12 +271,12 @@ export function buildPromptSuggestionPrompt({
   const safeAssistant = escapeSnapshotTagContent(lastAssistant);
 
   return [
-    '[新独立会话快照：彻底忽略本工作进程之前的所有历史轮次、项目与预测，严禁跨会话复用任何信息；仅依据下方快照预测，若当前快照已结束或无明确下一步，直接输出 NONE]',
+    '[独立会话快照：彻底忽略此前所有历史轮次与项目背景，仅依据下方快照预测]',
     openTag,
     safeUser ? `用户：${safeUser}` : '',
     `助手：${safeAssistant}`,
     '</independent_dialogue_snapshot>',
-    '仅基于上方 <independent_dialogue_snapshot> 输出用户下一步最可能发的简短指令（中文 4~28 字 / 英文 3~14 词，无解释无引号，若无高把握输出 NONE）：'
+    '站在用户视角，仅基于上方 <independent_dialogue_snapshot> 输出下一步最自然的具体指令（中文 4~28 字 / 英文 3~14 词，禁空洞套话与助手反问口吻，无引号无解释；若无高把握下一步则输出 NONE）：'
   ]
     .filter(Boolean)
     .join('\n');
@@ -474,15 +473,55 @@ export function formatShellCommand(bin, useShell) {
   return /[\s&()^%!;,=]/.test(raw) ? `"${raw}"` : raw;
 }
 
+export function ensurePromptSuggestWorkDir({
+  tmpDir = os.tmpdir(),
+  platform = process.platform,
+  fsImpl = fs,
+  pathImpl = path,
+  uid = typeof process.getuid === 'function' ? process.getuid() : null
+} = {}) {
+  const baseDir = tmpDir || os.tmpdir();
+  const dirName =
+    platform === 'linux' && Number.isInteger(uid)
+      ? `${PROMPT_SUGGEST_WORKDIR_NAME}-${uid}`
+      : PROMPT_SUGGEST_WORKDIR_NAME;
+  const workDir = pathImpl.join(baseDir, dirName);
+  try {
+    const existing = fsImpl.lstatSync(workDir, { throwIfNoEntry: false });
+    if (existing) {
+      if (existing.isSymbolicLink() || !existing.isDirectory()) {
+        return baseDir;
+      }
+      if (
+        platform !== 'win32' &&
+        Number.isInteger(uid) &&
+        Number.isInteger(existing.uid) &&
+        existing.uid !== uid
+      ) {
+        return baseDir;
+      }
+      return workDir;
+    }
+    fsImpl.mkdirSync(workDir, { recursive: true, mode: 0o700 });
+    return workDir;
+  } catch (err) {
+    if (err instanceof TypeError) throw err;
+    return baseDir;
+  }
+}
+
 export function cleanAgyConversation(
   bin,
   conversationId,
   {
     platform = process.platform,
+    tmpDir = os.tmpdir(),
+    cwd = '',
     spawnImpl = spawn,
     processKillImpl = null,
     winTreeKillImpl = null,
-    timeoutMs = CLEAN_CONVERSATION_TIMEOUT_MS
+    timeoutMs = CLEAN_CONVERSATION_TIMEOUT_MS,
+    onDone = null
   } = {}
 ) {
   const cid = String(conversationId || '').trim();
@@ -493,8 +532,9 @@ export function cleanAgyConversation(
     : `${path.join(os.homedir(), '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:`;
   const useShell = isWin && /\.(cmd|bat)$/i.test(bin);
   const args = ['conversations', 'clean', '--yes', cid];
+  const effectiveCwd = cwd || ensurePromptSuggestWorkDir({ tmpDir, platform });
   const spawnOpts = {
-    cwd: os.tmpdir(),
+    cwd: effectiveCwd,
     stdio: 'ignore',
     shell: useShell,
     windowsHide: true,
@@ -512,14 +552,27 @@ export function cleanAgyConversation(
     return false;
   }
   if (!cleaner) return false;
+  let doneNotified = false;
+  const notifyDone = () => {
+    if (doneNotified) return;
+    doneNotified = true;
+    if (typeof onDone === 'function') {
+      try {
+        onDone();
+      } catch {}
+    }
+  };
   if (typeof cleaner.on === 'function') {
-    cleaner.on('error', () => {});
+    cleaner.on('error', () => {
+      if (cleaner.pid === undefined) notifyDone();
+    });
   }
   if (typeof cleaner.unref === 'function') {
     cleaner.unref();
   }
+  let killTimer = null;
   if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
-    const killTimer = setTimeout(() => {
+    killTimer = setTimeout(() => {
       if (!isChildAlive(cleaner)) return;
       if (isWin) {
         const dispatched = killWindowsProcessTree(cleaner.pid, {
@@ -546,11 +599,14 @@ export function cleanAgyConversation(
       } catch {}
     }, timeoutMs);
     if (typeof killTimer.unref === 'function') killTimer.unref();
-    if (typeof cleaner.once === 'function') {
-      const clearTimer = () => clearTimeout(killTimer);
-      cleaner.once('exit', clearTimer);
-      cleaner.once('close', clearTimer);
-    }
+  }
+  if (typeof cleaner.once === 'function') {
+    const onFinish = () => {
+      if (killTimer) clearTimeout(killTimer);
+      notifyDone();
+    };
+    cleaner.once('exit', onFinish);
+    cleaner.once('close', onFinish);
   }
   return true;
 }
@@ -594,6 +650,7 @@ export async function cleanOrphanedPromptSuggestDbs({
   excludeIds,
   agyBin = '',
   platform = process.platform,
+  tmpDir = os.tmpdir(),
   execFileImpl = execFileAsync,
   allowRealCli = true,
   chunkSize = 20,
@@ -674,7 +731,7 @@ export async function cleanOrphanedPromptSuggestDbs({
     }
 
     if (dbStat.size > MAX_WAL_TEMP_COPY_BYTES) return null;
-    const tempDir = fsImpl.mkdtempSync(path.join(os.tmpdir(), 'ag-orphan-check-'));
+    const tempDir = fsImpl.mkdtempSync(path.join(tmpDir || os.tmpdir(), 'ag-orphan-check-'));
     const tempDbPath = path.join(tempDir, 'check.db');
     try {
       fsImpl.copyFileSync(dbPath, tempDbPath);
@@ -758,6 +815,7 @@ export async function cleanOrphanedPromptSuggestDbs({
       ? ''
       : `${path.join(os.homedir(), '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:`;
     const useShell = isWin && /\.(cmd|bat)$/i.test(agyBin);
+    const cliWorkDir = ensurePromptSuggestWorkDir({ tmpDir, platform, fsImpl });
     const stepSize = Math.max(1, Number(chunkSize) || 20);
     for (let i = 0; i < matched.length; i += stepSize) {
       const liveChunk = [];
@@ -777,7 +835,7 @@ export async function cleanOrphanedPromptSuggestDbs({
           formatShellCommand(agyBin, useShell),
           ['conversations', 'clean', '--yes', ...liveChunk.map((item) => item.cid)],
           {
-            cwd: os.tmpdir(),
+            cwd: cliWorkDir,
             timeout: cliTimeoutMs,
             maxBuffer: 512 * 1024,
             shell: useShell,
@@ -828,6 +886,148 @@ export async function cleanOrphanedPromptSuggestDbs({
   return result;
 }
 
+function readFirstBrainTranscriptPrompt(transcriptPath, fsImpl) {
+  let fd;
+  try {
+    fd = fsImpl.openSync(transcriptPath, 'r');
+    const buf = Buffer.alloc(MAX_BRAIN_TRANSCRIPT_PROBE_BYTES);
+    const bytesRead = fsImpl.readSync(fd, buf, 0, MAX_BRAIN_TRANSCRIPT_PROBE_BYTES, 0);
+    if (bytesRead <= 0) return '';
+    const text = buf.subarray(0, bytesRead).toString('utf8');
+    const newlineIdx = text.indexOf('\n');
+    if (newlineIdx === -1 && bytesRead === MAX_BRAIN_TRANSCRIPT_PROBE_BYTES) {
+      return '';
+    }
+    const firstLine = (newlineIdx === -1 ? text : text.slice(0, newlineIdx)).trim();
+    if (!firstLine) return '';
+    const parsed = JSON.parse(firstLine);
+    if (!parsed || parsed.type !== 'USER_INPUT' || typeof parsed.content !== 'string') {
+      return '';
+    }
+    return parsed.content.replace(/^<USER_REQUEST>\s*/i, '').trim();
+  } catch (err) {
+    if (err instanceof TypeError) throw err;
+    return '';
+  } finally {
+    if (fd !== undefined) {
+      try { fsImpl.closeSync(fd); } catch {}
+    }
+  }
+}
+
+export async function cleanOrphanedPromptSuggestBrains({
+  brainDir,
+  conversationsDir = '',
+  excludeIds,
+  minAgeMs = 60_000,
+  maxScan = 500,
+  yieldEvery = 16,
+  isCancelled = null,
+  now = () => Date.now(),
+  fsImpl = fs
+} = {}) {
+  const result = { scanned: 0, cleaned: 0, skipped: 0 };
+  if (!brainDir || !fsImpl.existsSync(brainDir) || maxScan <= 0) return result;
+
+  let dir;
+  try {
+    dir = fsImpl.opendirSync(brainDir);
+  } catch (err) {
+    if (err instanceof TypeError) throw err;
+    return result;
+  }
+
+  const excluded = new Set(Array.from(excludeIds || [], (cid) => cid.toLowerCase()));
+  const cutoff = now() - minAgeMs;
+  const stat = (file) => fsImpl.lstatSync(file, { throwIfNoEntry: false });
+  const yieldStride = Math.max(1, Number(yieldEvery) || 16);
+  const matched = [];
+
+  try {
+    for (let i = 0; i < maxScan * 3 && result.scanned < maxScan; i += 1) {
+      if (typeof isCancelled === 'function' && isCancelled()) break;
+      const entry = dir.readSync();
+      if (!entry) break;
+      if (!entry.isDirectory()) continue;
+      const cid = entry.name;
+      if (cid.length !== 36 || !SAFE_CONVERSATION_ID_RE.test(cid)) continue;
+      result.scanned += 1;
+
+      try {
+        if (excluded.has(cid.toLowerCase())) {
+          result.skipped += 1;
+          continue;
+        }
+        const dirPath = path.join(brainDir, cid);
+        const dirStat = stat(dirPath);
+        if (!dirStat || dirStat.isSymbolicLink() || !dirStat.isDirectory() || dirStat.mtimeMs > cutoff) {
+          result.skipped += 1;
+          continue;
+        }
+        if (conversationsDir && stat(path.join(conversationsDir, `${cid}.db`))) {
+          result.skipped += 1;
+          continue;
+        }
+        const transcriptPath = path.join(dirPath, '.system_generated', 'logs', 'transcript.jsonl');
+        const trStat = stat(transcriptPath);
+        if (!trStat || trStat.isSymbolicLink() || !trStat.isFile() || trStat.mtimeMs > cutoff) {
+          result.skipped += 1;
+          continue;
+        }
+        const promptText = readFirstBrainTranscriptPrompt(transcriptPath, fsImpl);
+        if (!ORPHAN_PROMPT_SUGGEST_HEADER_RE.test(promptText)) {
+          result.skipped += 1;
+          continue;
+        }
+        matched.push({ cid, dirPath, transcriptPath, ino: dirStat.ino });
+      } catch (err) {
+        if (err instanceof TypeError) throw err;
+        result.skipped += 1;
+      }
+
+      if (result.scanned % yieldStride === 0 && result.scanned < maxScan) {
+        await new Promise((r) => setImmediate(r));
+      }
+    }
+  } catch (err) {
+    if (err instanceof TypeError) throw err;
+  } finally {
+    try { dir.closeSync(); } catch {}
+  }
+
+  if (matched.length === 0 || (typeof isCancelled === 'function' && isCancelled())) return result;
+
+  for (const item of matched) {
+    if (typeof isCancelled === 'function' && isCancelled()) break;
+    try {
+      const latestDir = stat(item.dirPath);
+      const latestTr = stat(item.transcriptPath);
+      if (
+        !latestDir ||
+        latestDir.isSymbolicLink() ||
+        !latestDir.isDirectory() ||
+        latestDir.ino !== item.ino ||
+        latestDir.mtimeMs > cutoff ||
+        !latestTr ||
+        latestTr.isSymbolicLink() ||
+        !latestTr.isFile() ||
+        latestTr.mtimeMs > cutoff ||
+        (conversationsDir && stat(path.join(conversationsDir, `${item.cid}.db`)))
+      ) {
+        result.skipped += 1;
+        continue;
+      }
+      fsImpl.rmSync(item.dirPath, { recursive: true, force: true });
+      result.cleaned += 1;
+    } catch (err) {
+      if (err instanceof TypeError) throw err;
+      result.skipped += 1;
+    }
+  }
+
+  return result;
+}
+
 function extractExplicitEffortFromModelId(modelId) {
   const m = String(modelId || '').trim().toLowerCase().match(/-(low|medium|high|xhigh|max)$/);
   return m ? m[1] : '';
@@ -845,6 +1045,7 @@ export function createPromptSuggestionEngine({
   winTreeKillImpl = null,
   cleanConversationImpl = null,
   getConversationsDirs,
+  getBrainDirs,
   getDatabaseSync,
   orphanCleanupDelayMs = 1500,
   orphanMinAgeMs = 60_000,
@@ -960,34 +1161,67 @@ export function createPromptSuggestionEngine({
   }
 
   function scheduleOrphanSweep() {
-    if (orphanSweepScheduled || orphanSweepDone || typeof getConversationsDirs !== 'function') return;
+    if (
+      orphanSweepScheduled ||
+      orphanSweepDone ||
+      (typeof getConversationsDirs !== 'function' && typeof getBrainDirs !== 'function')
+    ) {
+      return;
+    }
     orphanSweepScheduled = true;
     const timer = setTimeout(async () => {
       try {
-        const DatabaseSync = typeof getDatabaseSync === 'function'
-          ? getDatabaseSync()
-          : (await import('node:sqlite').catch(() => null))?.DatabaseSync;
+        const hasConvDirsFn = typeof getConversationsDirs === 'function';
+        const hasBrainDirsFn = typeof getBrainDirs === 'function';
+        const DatabaseSync = hasConvDirsFn
+          ? (typeof getDatabaseSync === 'function'
+              ? getDatabaseSync()
+              : (await import('node:sqlite').catch(() => null))?.DatabaseSync)
+          : null;
         if (orphanSweepTimer !== timer || !isEnabled()) return;
         orphanSweepDone = true;
-        if (!DatabaseSync) return;
-        const excludeIds = new Set([proc, ...stoppingProcs].map((child) => childConversationIds.get(child)));
-        excludeIds.delete(undefined);
-        const agyBin = getAgyBin();
-        const allowRealCli = spawnImpl === spawn;
-        for (const conversationsDir of new Set(getConversationsDirs())) {
-          if (orphanSweepTimer !== timer || !isEnabled()) break;
-          await cleanOrphanedPromptSuggestDbs({
-            conversationsDir,
-            getDatabaseSync: () => DatabaseSync,
-            excludeIds,
-            agyBin,
-            platform,
-            execFileImpl,
-            allowRealCli,
-            minAgeMs: orphanMinAgeMs,
-            isCancelled: () => orphanSweepTimer !== timer || !isEnabled(),
-            now
-          });
+        const collectExcludeIds = () => {
+          const ids = new Set([proc, ...stoppingProcs].map((child) => childConversationIds.get(child)));
+          ids.delete(undefined);
+          return ids;
+        };
+        const convDirs = hasConvDirsFn ? Array.from(new Set(getConversationsDirs())).filter(Boolean) : [];
+        if (convDirs.length > 0 && DatabaseSync) {
+          const excludeIds = collectExcludeIds();
+          const agyBin = getAgyBin();
+          const allowRealCli = spawnImpl === spawn;
+          for (const conversationsDir of convDirs) {
+            if (orphanSweepTimer !== timer || !isEnabled()) break;
+            await cleanOrphanedPromptSuggestDbs({
+              conversationsDir,
+              getDatabaseSync: () => DatabaseSync,
+              excludeIds,
+              agyBin,
+              platform,
+              tmpDir,
+              execFileImpl,
+              allowRealCli,
+              minAgeMs: orphanMinAgeMs,
+              isCancelled: () => orphanSweepTimer !== timer || !isEnabled(),
+              now
+            });
+          }
+        }
+        if (hasBrainDirsFn && orphanSweepTimer === timer && isEnabled()) {
+          const brainDirs = Array.from(new Set(getBrainDirs())).filter(Boolean);
+          const excludeIds = collectExcludeIds();
+          for (const brainDir of brainDirs) {
+            if (orphanSweepTimer !== timer || !isEnabled()) break;
+            const pairedConvDir = convDirs.find((d) => path.dirname(d) === path.dirname(brainDir)) || '';
+            await cleanOrphanedPromptSuggestBrains({
+              brainDir,
+              conversationsDir: pairedConvDir,
+              excludeIds,
+              minAgeMs: orphanMinAgeMs,
+              isCancelled: () => orphanSweepTimer !== timer || !isEnabled(),
+              now
+            });
+          }
         }
       } catch {
         // Startup cleanup is best effort.
@@ -1066,6 +1300,29 @@ export function createPromptSuggestionEngine({
     }
   }
 
+  function getWorkDir() {
+    return ensurePromptSuggestWorkDir({ tmpDir, platform });
+  }
+
+  function removeConversationBrainDirs(cid) {
+    if (!cid || !SAFE_CONVERSATION_ID_RE.test(cid) || typeof getBrainDirs !== 'function') return;
+    let dirs;
+    try {
+      dirs = new Set(getBrainDirs());
+    } catch {
+      return;
+    }
+    for (const brainDir of dirs) {
+      if (!brainDir) continue;
+      const target = path.join(brainDir, cid);
+      try {
+        const st = fs.lstatSync(target, { throwIfNoEntry: false });
+        if (!st || st.isSymbolicLink() || !st.isDirectory()) continue;
+        fs.rmSync(target, { recursive: true, force: true });
+      } catch {}
+    }
+  }
+
   function cleanupChildConversation(child) {
     if (!child) return;
     const cid = childConversationIds.get(child);
@@ -1080,18 +1337,31 @@ export function createPromptSuggestionEngine({
     const args = ['conversations', 'clean', '--yes', cid];
     if (typeof cleanConversationImpl === 'function') {
       try {
-        Promise.resolve(cleanConversationImpl(cid, { bin, args })).catch(() => {});
-      } catch {}
+        Promise.resolve(cleanConversationImpl(cid, { bin, args }))
+          .catch(() => {})
+          .finally(() => removeConversationBrainDirs(cid));
+      } catch {
+        removeConversationBrainDirs(cid);
+      }
       return;
     }
     // Never shell out to real `agy` when a test injected a mock spawnImpl without cleanConversationImpl.
-    if (spawnImpl !== spawn || !bin) return;
-    cleanAgyConversation(bin, cid, {
+    if (spawnImpl !== spawn || !bin) {
+      removeConversationBrainDirs(cid);
+      return;
+    }
+    const started = cleanAgyConversation(bin, cid, {
       platform,
+      tmpDir,
+      cwd: getWorkDir(),
       processKillImpl,
       winTreeKillImpl,
-      timeoutMs: cleanConversationTimeoutMs
+      timeoutMs: cleanConversationTimeoutMs,
+      onDone: () => removeConversationBrainDirs(cid)
     });
+    if (!started) {
+      removeConversationBrainDirs(cid);
+    }
   }
 
   function clearIdleTimer() {
@@ -1507,7 +1777,7 @@ export function createPromptSuggestionEngine({
         'stream-json'
       );
       const spawnOpts = {
-        cwd: os.tmpdir(),
+        cwd: getWorkDir(),
         stdio: ['pipe', 'pipe', 'pipe'],
         shell: useShell,
         windowsHide: true,
@@ -1854,7 +2124,7 @@ export function createPromptSuggestionEngine({
           : `${path.join(os.homedir(), '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:`;
         const useShell = isWin && /\.(cmd|bat)$/i.test(bin);
         const { stdout } = await execFileImpl(formatShellCommand(bin, useShell), ['models'], {
-          cwd: os.tmpdir(),
+          cwd: getWorkDir(),
           timeout: MODELS_FETCH_TIMEOUT_MS,
           maxBuffer: 512 * 1024,
           shell: useShell,

@@ -318,9 +318,17 @@ test('model switch serializes teardown before spawning new model and disabling d
 });
 
 test('backend prompt instructions & per-turn payload enforce strict cross-session isolation (Issue #16)', async () => {
+  assert.match(
+    PROMPT_SUGGEST_SYSTEM_INSTRUCTION.split('\n')[0],
+    /^你是一个(?:无状态的)?聊天输入框(?:的)?「下一句(?:提示词|用户消息)预测器」/
+  );
   assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /independent_dialogue_snapshot/);
   assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /彻底忽略.*之前/);
   assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /NONE/);
+  assert.doesNotMatch(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /完整句号/);
+  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /切勿重复助手刚执行完的动作/);
+  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /空洞套话/);
+  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /严禁反串成助手口吻/);
 
   const built = buildPromptSuggestionPrompt({
     conversationId: 'conv-alpha-123',
@@ -332,6 +340,7 @@ test('backend prompt instructions & per-turn payload enforce strict cross-sessio
   assert.ok(built.includes('</independent_dialogue_snapshot_escaped>'));
   assert.ok(built.includes('</independent_dialogue_snapshot>'));
   assert.match(built, /彻底忽略.*历史/);
+  assert.match(built, /禁空洞套话与助手反问口吻/);
 
   const spawned = [];
   const engine = createPromptSuggestionEngine({
