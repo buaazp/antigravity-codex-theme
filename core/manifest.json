@@ -1,6 +1,6 @@
 {
   "name": "antigravity-codex-theme",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "minNodeVersion": "22.13.0",
   "fullMetricsNodeVersion": "22.13.0",
   "files": {
@@ -17,15 +17,15 @@
       "bytes": 78243
     },
     "daemon/cdp-relaunch.mjs": {
-      "sha256": "0e64b2b3ec76e4f5e46ab0f027d1735d586e7a19e691a088eed1370f3495099b",
-      "bytes": 21181
+      "sha256": "b1b1b4947bc0a4a9b88ecb0712e9f7a1fdc6ad546da994a571f1dfcf3be6d638",
+      "bytes": 21154
     },
     "daemon/ls-log.mjs": {
       "sha256": "57eb9f9093749d0d0ba6762e2bf4707875447284e4d886f5152096e16c4a77a1",
       "bytes": 2218
     },
     "daemon/paths.mjs": {
-      "sha256": "1e8ad4a6c33426f7d4fdb320ae6ef4a4b270afd3e6c8a00375fc45dd9fb19573",
+      "sha256": "74463acbfc5bc07d21a41cb40bb2a76f3add92ecb198538365646c25b4a397c7",
       "bytes": 29017
     },
     "daemon/prompt-suggest.mjs": {
@@ -61,7 +61,7 @@
       "bytes": 168058
     },
     "installer/cdp-launch.mjs": {
-      "sha256": "1fb68721768101c3cb6fe0580f69ea9928337b8a3a4765f19d57cebe038a5170",
+      "sha256": "f4274ac600bf9bf807c1386c258e89db4fc1729a5474a36d9e6b9bd4bafa650a",
       "bytes": 28826
     },
     "installer/env.mjs": {
@@ -81,7 +81,7 @@
       "bytes": 27292
     },
     "runtime/00-head.js": {
-      "sha256": "0ef78428acf127eabe5013af1634bafe912772dd9e9f962c4bb2a9a087361864",
+      "sha256": "577a14cb41baf63f46e3f31d3126eb494d7bf7b7ecc5a8607d8bddb695ee9532",
       "bytes": 21179
     },
     "runtime/10-guards.js": {

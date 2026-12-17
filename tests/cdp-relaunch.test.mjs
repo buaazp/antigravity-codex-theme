@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   NON_HOST_CMD_RE,
   parsePosixEtimeSeconds,
@@ -460,4 +462,69 @@ test('createCdpRelaunchController uses 5s idle throttle and 4s transient CIM sup
   await ctrl.maybeAutoRelaunchColdStartWithoutCdp({ activeConfig: cfg, reachableChannels: new Set(), idleWatchersActive: true });
   assert.equal(tasklistCalls, 4);
   assert.equal(cimCalls, 2);
+});
+
+test('defaultSleepAsync keeps event loop ref alive during cold-start relaunch when no other ref handles exist (Issue #51)', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-relaunch-ref-'));
+  const guardFile = path.join(tmpDir, 'guard.json');
+  const modUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../core/daemon/cdp-relaunch.mjs')).href;
+  const childScript = `
+    const { createCdpRelaunchController } = await import(process.env.AG_RELAUNCH_MOD_URL);
+    let aliveChecks = 0;
+    const spawned = [];
+    const ctrl = createCdpRelaunchController({
+      platform: 'win32',
+      guardFile: process.env.AG_RELAUNCH_GUARD_FILE,
+      isPidAliveImpl: () => (++aliveChecks <= 1),
+      readPortFromFileImpl: () => null,
+      execFileAsyncImpl: async (bin) => {
+        if (bin === 'tasklist') {
+          return { status: 0, stdout: '"Antigravity.exe","7002","Console","1","10,000 K"\\r\\n', stderr: '' };
+        }
+        if (bin === 'powershell') {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              hosts: [{ pid: 7002, name: 'Antigravity.exe', exe: 'C:\\\\AG\\\\Antigravity.exe', cmd: 'Antigravity.exe', elapsedSec: 2 }],
+              nonHostPids: []
+            }),
+            stderr: ''
+          };
+        }
+        return { status: 0, stdout: '', stderr: '' };
+      },
+      spawnImpl: (exe, args) => {
+        spawned.push({ exe, args });
+        return { unref() {} };
+      }
+    });
+    const ok = await ctrl.maybeAutoRelaunchColdStartWithoutCdp({
+      activeConfig: {
+        enabled: true,
+        channel: 'stable',
+        modules: { cdpAutoRelaunch: true },
+        endpoints: [{ channel: 'stable', portFile: '', channelInstalled: true, conversationsDir: '' }]
+      },
+      reachableChannels: new Set()
+    });
+    process.stdout.write(JSON.stringify({ ok, spawned }));
+  `;
+  try {
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', childScript], {
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        ...process.env,
+        AG_RELAUNCH_MOD_URL: modUrl,
+        AG_RELAUNCH_GUARD_FILE: guardFile
+      }
+    });
+    const parsed = JSON.parse(out.trim().split(/\r?\n/).at(-1));
+    assert.equal(parsed.ok, true, 'cold-start relaunch must complete instead of exiting early during defaultSleepAsync');
+    assert.deepEqual(parsed.spawned, [
+      { exe: 'C:\\AG\\Antigravity.exe', args: ['--remote-debugging-port=0'] }
+    ]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

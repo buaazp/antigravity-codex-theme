@@ -39,8 +39,7 @@ function defaultExecFileAsync(bin, args, options = {}) {
 function defaultSleepAsync(ms) {
   if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve();
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, Math.round(ms));
-    t.unref?.();
+    setTimeout(resolve, Math.round(ms));
   });
 }
 
