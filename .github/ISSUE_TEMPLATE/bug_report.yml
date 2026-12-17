@@ -1,0 +1,38 @@
+name: Bug 反馈 / Bug Report
+description: 反馈注入异常、界面错位、性能回归或跨平台问题 / Report a bug or regression
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前建议先确认已更新到最新版本；附上 `doctor` 输出可大幅加快定位。
+        *Please check the latest release first; attaching `doctor` output helps diagnose faster.*
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境信息 / Environment
+      placeholder: |
+        - OS: macOS / Windows / Linux
+        - Antigravity: e.g. 2.41.x (stable / insiders)
+        - Node.js: e.g. v22.14.0 / v24.4.1
+        - Plugin: e.g. v1.6.x
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 现象与复现步骤 / Description & Steps to Reproduce
+      placeholder: |
+        1. 做了什么操作 / What you did
+        2. 实际发生了什么 / What happened
+        3. 预期表现 / Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: doctor 输出、日志或截图（选填）/ Doctor Output, Logs or Screenshots (Optional)
+      description: macOS / Linux / PowerShell 可运行 `node --disable-warning=ExperimentalWarning ~/.gemini/antigravity/codex-theme/install.mjs doctor`（Windows CMD 请将 `~` 替换为 `%USERPROFILE%`）。 / Run the command above in macOS/Linux/PowerShell (replace `~` with `%USERPROFILE%` in Windows CMD).
+      placeholder: 粘贴终端输出、守护进程日志或拖入截图 / Paste output, daemon logs, or drag screenshots here
+    validations:
+      required: false

@@ -1,0 +1,24 @@
+name: 功能建议与漏翻反馈 / Feature Request & i18n
+description: 提出功能建议、体验优化或补充未翻译词条 / Suggest an improvement or report untranslated UI text
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **项目边界 / Project Scope**：本插件专注**纯本地、轻量级 UI / CDP 层增强**，不承接宿主网络/代理配置、周期性外部联网请求、第三方账号/凭证管理或 Language Server 底层功能。
+        *This plugin focuses on local, lightweight UI / CDP-layer enhancements only (no host proxy/network routing, periodic external API polling, third-party credentials, or Language Server changes).*
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景或漏翻位置 / Use Case or Untranslated UI
+      description: 反馈漏翻时请尽量附上 Antigravity 与插件版本、界面位置及英文原文（或截图）。 / For untranslated text, please include Antigravity & plugin versions, UI location, and the original English text (or screenshots).
+      placeholder: 描述遇到的问题、痛点，或未汉化的英文文案与所在页面 / Describe the use case, pain point, or untranslated English text and where it appears
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案或补充说明（选填）/ Proposed Solution or Screenshots (Optional)
+      placeholder: 你的建议方案、参考交互或截图 / Your proposed solution, reference UX, or screenshots
+    validations:
+      required: false
