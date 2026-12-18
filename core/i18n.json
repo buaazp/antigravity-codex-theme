@@ -154,7 +154,7 @@
   "Archive This Conversation": "归档当前会话",
   "Toggle Maximize Auxiliary Pane": "最大化/还原辅助看板",
   "Toggle Overview Panel": "切换概览面板",
-  "Configure agent execution, queued message delivery, and permissions.": "配置代理执行策略、排队消息发送及权限。",
+  "Configure agent execution, queued message delivery, and permissions.": "配置智能体执行策略、排队消息发送及权限。",
   "Configure when follow-up messages are sent.": "配置后续追加消息的发送时机。",
   "Configure global allowed and denied resource permissions.": "配置全局允许与拒绝的系统资源访问权限。",
   "Learn more.": "了解更多。",
